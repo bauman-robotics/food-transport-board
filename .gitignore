@@ -38,3 +38,6 @@ MKS-Monster8/
 # SD-образы Marlin (бэкапы платы) — крупные бинарники, не в git
 /firmware/sd-backup/
 
+
+# фото платы — не в git
+/docs/photo-board.jpg
