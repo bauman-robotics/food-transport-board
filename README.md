@@ -48,6 +48,51 @@ python3 -m venv .venv
 | `scripts/5_board_status.sh` | процессы, здоровье, MCU, состояние Klipper |
 | `scripts/run.sh` | HMI цикла (по умолчанию sim) |
 
+## Стек Klipper: klippy и Moonraker
+
+Пульт не общается с платой напрямую — он ходит в Moonraker, а тот в klippy:
+
+```
+пульт (8081)  ──HTTP──▶  Moonraker (7125)  ──UDS /tmp/klippy_uds──▶  klippy  ──USB──▶  MCU (Monster8)
+```
+
+**klippy** — хостовый демон Klipper (`klipper/klippy/klippy.py`). Читает
+`config/printer.cfg`, исполняет G-code, считает кинематику/шаги и держит связь с
+MCU по USB (плата ищется по by-id, не по `ttyACM0`, чтобы переезд USB-порта не
+ломал соединение). Наружу отдаёт статус через Unix-сокет `/tmp/klippy_uds`, пишет
+`logs/klippy.log`. `G28`, `G1`, `M18`, `QUERY_ENDSTOPS`, `SET_STEPPER_ENABLE` —
+всё это исполняет он.
+
+**Moonraker** — HTTP/WebSocket-обёртка над этим сокетом: `config/moonraker.conf`,
+слушает `127.0.0.1:7125`, данные — в `moonraker-data/`, лог — `logs/moonraker.out`.
+Пульт использует его эндпоинты:
+
+| эндпоинт | зачем |
+|---|---|
+| `GET /printer/info` | состояние klippy (`ready`/`shutdown`/`error`) |
+| `GET /printer/objects/query` | позиция, `homed_axes`, `stepper_enable`, `live_velocity`, `configfile.settings` |
+| `POST /printer/gcode/script` | отправить G-code (`G1`, `G28`, `M18`, `SET_STEPPER_ENABLE`) |
+| `GET /server/gcode_store` | последние ответы, включая `QUERY_ENDSTOPS` |
+| `GET /server/files` | файлы/логи (диагностика) |
+
+Скрипт `scripts/2_pult_start.sh` поднимает цепочку **klippy → Moonraker → пульт**,
+складывает PID в `run/` и ждёт `Configured MCU`. `scripts/3_pult_stop.sh` гасит по
+PID, `scripts/4_kill_board.sh` — жёстко (включая хвосты от прежнего пути и
+процессы, держащие порты 7125/8081/8080).
+
+Что важно помнить:
+
+- **«Перезапуск прошивки»** в пульте — это `FIRMWARE_RESTART`: сброс MCU и
+  перечитывание `printer.cfg`; хост и Moonraker остаются живы.
+- **«Перезапуск стека»** — полный рестарт klippy + Moonraker + пульта (нужен после
+  правок `jog/app.py` или если klippy завис).
+- **«Стоп (M112)»** — аварийный shutdown klippy; после него обязателен
+  `FIRMWARE_RESTART`.
+- `Lost communication with MCU` — klippy потерял USB; лечится `FIRMWARE_RESTART`
+  или перезапуском стека, плата подключена по by-id.
+- Супервизор (8096) — отдельный сервис аренды serial; klippy его не использует и
+  скрипты пульта его не трогают.
+
 ## HMI цикла (8080)
 
 Ожидание коробки → подход → ввод вилки → подъём/захват → перенос → опускание →
