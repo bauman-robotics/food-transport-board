@@ -1,0 +1,31 @@
+# Пример конфигурации железа. Скопируйте в config/hardware.yaml.
+# Для симулятора файл не нужен.
+
+klipper:
+  # Moonraker на Raspberry Pi
+  base_url: http://127.0.0.1:7125
+  timeout: 60.0
+
+pigpio:
+  # null — локальный pigpiod; или "hostname" для удалённого
+  host: null
+
+  # BCM-номера пинов. Проверьте под свою разводку!
+  belt_pwm: 12          # RPWM BTS7960 ленты
+  belt_en: 23           # EN
+  actuator_rpwm: 13     # RPWM BTS7960 линейника (вперёд)
+  actuator_lpwm: 19     # LPWM (назад)
+  actuator_en: 26       # EN
+  s1: 5                 # датчик у края ленты (NPN, open collector)
+  s2: 6                 # датчик в вилке
+  estop: 16             # кнопка E-STOP (в дополнение к аппаратной цепи)
+
+  # Концевые линейника, если решите завести их в Pi (иначе ход по времени)
+  actuator_front: null
+  actuator_back: null
+
+  active_low_sensors: true   # E18-D80NK с NPN-выходом: 0 = сработал
+  belt_pwm_freq: 1000        # Гц; для ДПТ допустимо 1–10 кГц
+  actuator_travel_s: 4.0     # полный ход линейника, с
+  actuator_timeout_s: 8.0
+  debounce_polls: 3          # опросов по 10 мс подряд для подтверждения

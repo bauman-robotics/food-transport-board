@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chipscale · пульт манипулятора</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 8l8-4 8 4-8 4-8-4zm0 4l8 4 8-4M4 16l8 4 8-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </span>
+      <div>
+        <div class="brand-title">CHIPSCALE</div>
+        <div class="brand-sub">пульт манипулятора · лента → стол</div>
+      </div>
+    </div>
+    <div class="badges">
+      <span id="mode" class="badge">SIM</span>
+      <span id="ws" class="badge badge-dim" title="WebSocket">WS…</span>
+      <span id="state" class="state-pill idle">—</span>
+      <span class="badge badge-dim" id="counter">готово 0</span>
+    </div>
+    <button id="btn-estop" class="estop" title="Аварийный останов">E-STOP</button>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main>
+    <!-- левая колонка -->
+    <section class="col">
+      <div class="card scene-card">
+        <div class="card-head">
+          <h2>Сцена <span class="muted">Y-Z</span></h2>
+          <span id="scene-hint" class="muted"></span>
+        </div>
+        <svg id="scene" viewBox="0 0 440 580" role="img" aria-label="Положение вилки и коробки"></svg>
+        <div class="readouts">
+          <div class="ro"><label>Y</label><b id="pos-y">—</b><span>мм</span></div>
+          <div class="ro"><label>Z</label><b id="pos-z">—</b><span>мм</span></div>
+          <div class="ro"><label>Линейник</label><b id="pos-act" class="small">—</b></div>
+        </div>
+        <div class="sensors">
+          <div class="sensor" id="s-s1"><i></i><span>S1 · край ленты</span></div>
+          <div class="sensor" id="s-s2"><i></i><span>S2 · коробка в вилке</span></div>
+          <div class="sensor" id="s-estop"><i></i><span>E-STOP</span></div>
+        </div>
+      </div>
+
+      <div class="card steps-card">
+        <div class="card-head"><h2>Цикл</h2><span id="step-label" class="muted">—</span></div>
+        <ol id="steps" class="steps"></ol>
+      </div>
+    </section>
+
+    <!-- центральная колонка -->
+    <section class="col">
+      <div class="card">
+        <div class="card-head"><h2>Управление</h2><span id="homed" class="muted">не дома</span></div>
+        <div class="btn-row">
+          <button id="btn-home" class="btn">Домой</button>
+          <button id="btn-start" class="btn primary">Старт</button>
+          <button id="btn-pause" class="btn warn">Пауза</button>
+          <button id="btn-stop" class="btn">Стоп</button>
+          <button id="btn-reset" class="btn ghost">Сброс</button>
+        </div>
+
+        <div class="section-title">Ручное перемещение</div>
+        <div class="jog">
+          <div class="jog-axis">
+            <span class="jog-name">Y</span>
+            <button class="btn mini" data-jog="y" data-dir="-1">−</button>
+            <button class="btn mini" data-jog="y" data-dir="1">+</button>
+          </div>
+          <div class="jog-axis">
+            <span class="jog-name">Z</span>
+            <button class="btn mini" data-jog="z" data-dir="-1">−</button>
+            <button class="btn mini" data-jog="z" data-dir="1">+</button>
+          </div>
+          <div class="jog-steps" id="jog-steps">
+            <button class="chip active" data-step="1">1</button>
+            <button class="chip" data-step="10">10</button>
+            <button class="chip" data-step="50">50</button>
+          </div>
+        </div>
+
+        <div class="section-title">Лента и линейник</div>
+        <div class="btn-row">
+          <button id="btn-belt-on" class="btn">Лента вкл</button>
+          <button id="btn-belt-off" class="btn">Лента выкл</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-act-ext" class="btn">Линейник вперёд</button>
+          <button id="btn-act-ret" class="btn">Линейник назад</button>
+          <button id="btn-act-stop" class="btn ghost">Стоп</button>
+        </div>
+
+        <div id="sim-panel" class="sim-panel hidden">
+          <div class="section-title">Симулятор <span class="muted">(стенд)</span></div>
+          <div class="btn-row">
+            <button id="btn-sim-load" class="btn mini">Коробку к краю</button>
+            <button id="btn-sim-reset" class="btn mini">Рестарт стенда</button>
+          </div>
+          <div class="sim-info" id="sim-info"></div>
+        </div>
+      </div>
+
+      <div class="card log-card">
+        <div class="card-head"><h2>Журнал</h2><span class="muted" id="log-count"></span></div>
+        <div id="log" class="log"></div>
+      </div>
+    </section>
+
+    <!-- правая колонка -->
+    <section class="col">
+      <div class="card params-card">
+        <div class="card-head"><h2>Параметры</h2><span id="params-status" class="muted"></span></div>
+        <div id="derived" class="derived"></div>
+        <div id="warnings" class="warnings"></div>
+        <form id="params-form" class="params-form" autocomplete="off"></form>
+        <div class="btn-row sticky-actions">
+          <button id="btn-save" class="btn primary">Сохранить</button>
+          <button id="btn-defaults" class="btn ghost">По умолчанию</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

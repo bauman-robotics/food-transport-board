@@ -1,0 +1,121 @@
+# Food Transport Board — конвейер + вилка-манипулятор
+
+Стенд «конвейер → вилка → стол»: лента с DC-линейным приводом подачи, 4 коробки
+(усечённые пирамиды 120×120×120 мм, 200–300 г), шаговые оси X/Y (Klipper, MKS Monster8),
+вилка с клиновым захватом. Два интерфейса на FastAPI: HMI цикла (8080) и пульт
+наладки (8081), тёмная тема в духе Lichess.
+
+![Пульт наладки](docs/screenshots/jog_pult_final.png)
+
+## Структура
+
+```
+app/            HMI цикла: стейт-машина, параметры, цифровой двойник (8080)
+jog/            пульт наладки Klipper (FastAPI, 8081)
+supervisor/     аренда последовательного порта (8096)
+config/         printer.cfg, endstops.yaml, jog.yaml, moonraker.conf
+scripts/        0…5 + run.sh
+klipper/        клон Klipper v0.14.0 и собранная прошивка
+firmware/       .bin прошивки и SD-образы для отката
+docs/           фото платы, скриншоты в docs/screenshots/
+tests/          pytest
+```
+
+## Быстрый старт
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+./scripts/1_supervisor_start.sh    # 8096, если нужен serial
+./scripts/2_pult_start.sh          # klippy → Moonraker → пульт (8081)
+.venv/bin/python -m app --speed 3  # HMI цикла (8080), можно отдельно
+```
+
+Пульт: <http://127.0.0.1:8081> · HMI: <http://127.0.0.1:8080> · Moonraker: <http://127.0.0.1:7125>
+
+## Скрипты
+
+| Скрипт | Что делает |
+|---|---|
+| `scripts/0_supervisor_stop.sh` | остановить супервизор |
+| `scripts/1_supervisor_start.sh` | запустить супервизор (8096) |
+| `scripts/2_pult_start.sh` | klippy + Moonraker + пульт; ждёт `Configured MCU` |
+| `scripts/3_pult_stop.sh` | остановить пульт/Moonraker/klippy по pid-файлам |
+| `scripts/4_kill_board.sh` | жёстко убить процессы платы (супервизор не трогает) |
+| `scripts/5_board_status.sh` | процессы, здоровье, MCU, состояние Klipper |
+| `scripts/run.sh` | HMI цикла (по умолчанию sim) |
+
+## HMI цикла (8080)
+
+Ожидание коробки → подход → ввод вилки → подъём/захват → перенос → опускание →
+освобождение → возврат; пауза, останов, E-STOP. Параметры (геометрия, точки,
+скорости, тайминги, лимиты) хранятся в YAML, проверяются pydantic, считается окно
+захвата. Цифровой двойник моделирует ленту/клин/зависание/выкладку; «Рестарт стенда»
+возвращает 4 коробки. API — `/api/state`, `/api/params`, `/api/cycle/*`, `/api/jog`,
+`/api/move`, `/api/belt`, `/api/actuator`, `/api/sim`, WebSocket `/ws`.
+
+## Пульт наладки (8081)
+
+Три вкладки: **Пульт**, **Конфиг**, **Настройка**.
+
+- X и Y крупно, рядом — текущие софт-лимиты (`position_min…position_max`);
+- шаг 1/5/10/50 мм, перемещение **X −N / X +N / Y −N / Y +N**;
+- «Произвольно»: поля X и Y, кнопки «Переместить X», «Переместить Y» и «Переместить XY»
+  (одновременный `G1 X… Y…`, диагональ);
+- **«Домой X»**, **«Домой Y»**, **«Домой XY»** — реальные `G28 X`, `G28 Y`, `G28 X Y`;
+- «Разрешить движение» — стендовая фикция `SET_KINEMATIC_POSITION 100/100/100`;
+- удержание: `SET_STEPPER_ENABLE` / `M18`;
+- «Перезапуск прошивки» (`FIRMWARE_RESTART`), «Перезапуск стека» (`3_pult_stop` + `2_pult_start`), «Стоп (M112)».
+
+**Конфиг** — полярность концевиков (высокий / низкий / низкий+pull-up) и X max / Y max:
+сохранение в `config/endstops.yaml`, применение в `config/endstops.cfg` и `config/printer.cfg`
+(старые файлы — `.bak`). **Настройка** — чтение концевиков, поиск X+, сохранение
+значений «Произвольно» в `config/jog.yaml`.
+
+### API пульта
+
+```
+GET  /api/status            состояние, позиция, homed, концевики, лимиты
+GET  /api/endstops          снимок концевиков (QUERY_ENDSTOPS + X+)
+POST /api/jog               {axis, distance, speed} — относительное перемещение
+POST /api/move_xy           {dx, dy, speed} — одновременное X/Y
+POST /api/home              {axis: "x"|"y"|"z"|"xy"} — G28
+POST /api/hold              {enabled} — SET_STEPPER_ENABLE / M18
+POST /api/enable            фиктивное разрешение движения
+POST /api/restart           FIRMWARE_RESTART
+POST /api/restart_stack     3_pult_stop.sh + 2_pult_start.sh
+POST /api/stop              M112
+GET/PUT /api/config         YAML полярности/лимитов
+POST /api/config/apply      пересборка endstops.cfg и printer.cfg
+GET/PUT /api/jog/settings   значения «Произвольно» (config/jog.yaml)
+POST /api/find_xplus        поиск X+ шагами по 2 мм
+```
+
+## Железо и конфиги
+
+- плата **MKS Monster8** (STM32F407), прошивка **Klipper v0.14.0** из исходников;
+- A4988/HR4988, 1/16, Vref 0.5 В (≈0.63 А, R100);
+- концевики: X− (PA14), X+ (PA13, `[gcode_button]`), Y− (PA15), Z+ (PB12);
+- X — 0…68 мм, Y — 0…19 мм (софт-лимиты в `printer.cfg`).
+
+`config/printer.cfg` — MCU по by-id, stepper_x/y/z, дисплей MKS Mini12864 V3, `[force_move]`,
+`[include endstops.cfg]`. `config/endstops.yaml` — источник истины по полярности и лимитам.
+`config/jog.yaml` — значения «Произвольно». `config/moonraker.conf` — Moonraker
+(127.0.0.1:7125, UDS `/tmp/klippy_uds`).
+
+## Тесты
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+## Заметки
+
+- X−, Y−, Z+ — `endstop_pin` осей; X+ — `[gcode_button]`, состояние читается через
+  переменную макроса `x_plus.state` (0/1), в интерфейсе — «сработал / не сработал»;
+- активный высокий: замыкание на + (4 В) → пин без `^`/`!`; активный низкий → `!` или `^!`;
+- после смены `printer.cfg` нужен «Перезапуск прошивки», после изменений `app.py` — «Перезапуск стека»;
+- супервизор (8096) не трогается скриптами пульта — только своими `0_/1_`;
+- скриншоты лежат в `docs/screenshots/`, в корне их не держим;
+- веб-пульты без авторизации — слушать на `127.0.0.1` или доверенной сети.

@@ -1,0 +1,42 @@
+# Концевики стенда. Источник истины для пульта и генерации Klipper-конфига.
+#
+# active_high: true  — замыкание даёт высокий уровень (4 В), пин БЕЗ ^ и !
+# active_high: false — NO-кнопка на GND; пин ^! (pull-up + инверсия),
+#                      либо просто ! при pullup: false (как в vendor-конфиге).
+#
+# stepper: имя секции Klipper, чей endstop_pin обновляется при «Применить».
+# button:  имя [gcode_button] (для X+); макрос <button> хранит state 0/1.
+#
+# После правки и «Применить» нужен «Перезапуск прошивки» (FIRMWARE_RESTART),
+# чтобы klippy перечитал printer.cfg/endstops.cfg.
+
+x_max: 68
+y_max: 19
+
+x_minus:
+  label: "X−"
+  pin: PA14
+  active_high: false
+  pullup: false
+  stepper: stepper_x
+
+x_plus:
+  label: "X+"
+  pin: PA13
+  active_high: false
+  pullup: false
+  button: x_plus
+
+y_minus:
+  label: "Y−"
+  pin: PA15
+  active_high: false
+  pullup: false
+  stepper: stepper_y
+
+z_plus:
+  label: "Z+"
+  pin: PB12
+  active_high: false
+  pullup: false
+  stepper: stepper_z

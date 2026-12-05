@@ -1,0 +1,840 @@
+"""Пульт наладки: джог осей Klipper через Moonraker.
+
+Отдельное мини-приложение для стенда (не основной HMI цикла):
+кнопки X+/X−, шаг, скорость, фиктивное разрешение движения,
+аварийный стоп и перезапуск прошивки.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+MOON = "http://127.0.0.1:7125"
+BASE = Path(__file__).resolve().parent
+PROJECT = BASE.parent
+PRINTER_CFG = PROJECT / "config" / "printer.cfg"
+CONFIG_YAML = PROJECT / "config" / "endstops.yaml"
+ENDSTOPS_CFG = PROJECT / "config" / "endstops.cfg"
+RESTART_LOG = PROJECT / "logs" / "restart.log"
+JOG_YAML = PROJECT / "config" / "jog.yaml"
+AXIS_INDEX = {"x": 0, "y": 1, "z": 2}
+
+app = FastAPI(title="Пульт наладки")
+
+
+def moon(path: str, method: str = "GET", timeout: float = 10.0) -> dict:
+    req = urllib.request.Request(MOON + path, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode(errors="replace")
+        try:
+            detail = json.loads(body)["error"]["message"]
+        except Exception:
+            detail = body or f"HTTP {exc.code}"
+        raise HTTPException(status_code=502, detail=detail)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Moonraker недоступен: {exc}")
+
+
+def send_gcode(script: str, timeout: float = 120.0) -> dict:
+    path = "/printer/gcode/script?script=" + urllib.parse.quote(script)
+    return moon(path, "POST", timeout)
+
+
+def current_position() -> list[float]:
+    res = moon("/printer/objects/query?toolhead=position")
+    return res["result"]["status"]["toolhead"]["position"]
+
+
+def _read_serial() -> str:
+    try:
+        for raw in PRINTER_CFG.read_text(errors="replace").splitlines():
+            line = raw.strip()
+            if line.startswith("serial:"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _tail(path: Path, count: int = 25) -> list[str]:
+    try:
+        lines = path.read_text(errors="replace").splitlines()
+    except OSError as exc:
+        return [f"<не прочитать {path}: {exc}>"]
+    return lines[-count:]
+
+
+def _recent_gcode(count: int = 30) -> list[dict]:
+    try:
+        res = moon(f"/server/gcode_store?count={count}")
+        return res.get("result", {}).get("gcode_store", [])
+    except HTTPException:
+        return []
+
+
+_last_es_time = 0.0
+_es_cache: dict[str, str] = {}
+
+
+def _read_endstops_line() -> str:
+    """Свежий QUERY_ENDSTOPS: строка вида stepper_x:open stepper_y:..."""
+    try:
+        send_gcode("QUERY_ENDSTOPS", 5.0)
+        for entry in reversed(_recent_gcode(15)):
+            msg = entry.get("message", "")
+            if "stepper_x:" in msg:
+                return msg
+    except HTTPException:
+        pass
+    return ""
+
+
+def _parse_endstops(line: str) -> dict[str, str]:
+    states: dict[str, str] = {}
+    for part in line.split():
+        name, sep, state = part.partition(":")
+        if sep and name.startswith("stepper_"):
+            states[name] = state
+    return states
+
+
+def _query_endstops(ttl: float = 0.5) -> dict[str, str]:
+    """Состояния stepper_x/y/z, не чаще раза в ttl."""
+    global _last_es_time, _es_cache
+    now = time.monotonic()
+    if _es_cache and now - _last_es_time < ttl:
+        return _es_cache
+    _last_es_time = now
+    states = _parse_endstops(_read_endstops_line())
+    _es_cache = {
+        "x_min": states.get("stepper_x", "—"),
+        "y_min": states.get("stepper_y", "—"),
+        "z_max": states.get("stepper_z", "—"),
+    }
+    return _es_cache
+
+
+def _button_state(name: str) -> str:
+    """Состояние [gcode_button name] через переменную макроса."""
+    try:
+        res = moon(
+            f"/printer/objects/query?gcode_macro%20{name}=state"
+        )["result"]["status"]
+        macro = res.get(f"gcode_macro {name}", {})
+        if "state" in macro:
+            return "нажат" if macro["state"] else "отпущен"
+    except HTTPException:
+        pass
+    return "—"
+
+
+def _x_plus_state() -> str:
+    return _button_state("x_plus")
+
+
+@app.get("/api/endstops")
+def read_endstops() -> dict:
+    line = _read_endstops_line()
+    states = _parse_endstops(line)
+    data = _load_yaml()
+    entries = []
+    for key, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("stepper"):
+            state = states.get(str(entry["stepper"]), "—")
+            kind = "stepper"
+        elif entry.get("button"):
+            state = _button_state(str(entry["button"]))
+            kind = "button"
+        else:
+            state, kind = "—", ""
+        entries.append({
+            "key": key,
+            "label": entry.get("label", key),
+            "pin": entry.get("pin", ""),
+            "state": state,
+            "kind": kind,
+        })
+    return {"ok": bool(line), "raw": line or "нет ответа Klipper", "entries": entries}
+
+
+def _load_yaml() -> dict:
+    try:
+        data = yaml.safe_load(CONFIG_YAML.read_text())
+    except OSError as exc:
+        raise HTTPException(500, f"нет {CONFIG_YAML}: {exc}")
+    except yaml.YAMLError as exc:
+        raise HTTPException(400, f"YAML: {exc}")
+    if not isinstance(data, dict):
+        raise HTTPException(400, "endstops.yaml: ожидается словарь")
+    return data
+
+
+def _validate_endstops(data: dict) -> None:
+    for key, entry in data.items():
+        if key in ("x_max", "y_max"):
+            try:
+                value = float(entry)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{key}: нужно число")
+            if not (0 < value <= 1000):
+                raise HTTPException(400, f"{key}: должно быть 0 < {key} <= 1000")
+            continue
+        if not isinstance(entry, dict):
+            raise HTTPException(400, f"{key}: ожидается словарь")
+        pin = str(entry.get("pin", "")).strip()
+        if not re.fullmatch(r"[A-Z][A-Z0-9]*", pin):
+            raise HTTPException(400, f"{key}: неверный pin {pin!r}")
+        if not isinstance(entry.get("active_high", True), bool):
+            raise HTTPException(400, f"{key}: active_high должен быть true/false")
+        if "stepper" in entry and not re.fullmatch(r"stepper_[a-z]+", str(entry["stepper"])):
+            raise HTTPException(400, f"{key}: неверный stepper")
+        if "button" in entry and not re.fullmatch(r"[a-z_]+", str(entry["button"])):
+            raise HTTPException(400, f"{key}: неверный button")
+
+
+def _pin_expr(entry: dict) -> str:
+    pin = str(entry["pin"]).strip()
+    if entry.get("active_high", True):
+        return pin
+    return ("^!" if entry.get("pullup", True) else "!") + pin
+
+
+def _polarity_mode(entry: dict) -> str:
+    if entry.get("active_high", True):
+        return "high"
+    return "low_pullup" if entry.get("pullup", True) else "low"
+
+
+def _set_max(text: str, key: str, value: float) -> str:
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if re.match(rf"^{re.escape(key)}:\s*", line):
+            lines[i] = f"{key}: {value:g}"
+            return "\n".join(lines) + "\n"
+    insert = len(lines)
+    for i, line in enumerate(lines):
+        if re.match(r"^[A-Za-z0-9_]+:\s*$", line):
+            insert = i
+            break
+    lines.insert(insert, f"{key}: {value:g}")
+    return "\n".join(lines) + "\n"
+
+
+def _set_polarity_entry(text: str, key: str, mode: str) -> str:
+    lines = text.splitlines()
+    start = None
+    for i, line in enumerate(lines):
+        if re.fullmatch(rf"{re.escape(key)}:\s*", line):
+            start = i
+            break
+    if start is None:
+        raise HTTPException(400, f"в YAML нет записи {key}")
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        if re.match(r"^[A-Za-z0-9_]+:\s*$", lines[j]):
+            end = j
+            break
+    block = lines[start:end]
+    indent = "  "
+    for line in block[1:]:
+        m = re.match(r"^(\s+)\S", line)
+        if m:
+            indent = m.group(1)
+            break
+    active = "true" if mode == "high" else "false"
+    block = [line for line in block if not re.match(r"^\s*pullup:\s*", line)]
+    replaced = False
+    for k, line in enumerate(block):
+        if re.match(r"^\s*active_high:\s*", line):
+            block[k] = f"{indent}active_high: {active}"
+            replaced = True
+            break
+    if not replaced:
+        block.insert(1, f"{indent}active_high: {active}")
+    if mode != "high":
+        pull = "true" if mode == "low_pullup" else "false"
+        for k, line in enumerate(block):
+            if re.match(r"^\s*active_high:", line):
+                block.insert(k + 1, f"{indent}pullup: {pull}")
+                break
+    return "\n".join(lines[:start] + block + lines[end:]) + "\n"
+
+
+def _gen_endstops_cfg(data: dict) -> str:
+    rows = []
+    for key, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        kind = "stepper" if entry.get("stepper") else "button"
+        target = entry.get("stepper") or entry.get("button") or ""
+        rows.append(
+            f"#   {str(entry.get('label', key)):<4} {str(entry.get('pin', '?')):<6} {kind}: {target}"
+        )
+    x_plus = next(
+        (e for e in data.values() if isinstance(e, dict) and e.get("button")), None
+    )
+    out = [
+        "# Сгенерировано из config/endstops.yaml — правь YAML в пульте.",
+        "#",
+        "# Входы:",
+        *rows,
+        "#",
+        "# active_high: true  -> пин без ^ и !",
+        "# active_high: false -> ^! (pull-up) или ! при pullup: false",
+        "",
+    ]
+    if x_plus:
+        name = str(x_plus["button"])
+        out += [
+            f"[gcode_macro {name}]",
+            "variable_state: 0",
+            "gcode:",
+            "",
+            f"[gcode_button {name}]",
+            f"pin: {_pin_expr(x_plus)}",
+            f"press_gcode: SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=1",
+            f"release_gcode: SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=0",
+            "",
+        ]
+    return "\n".join(out)
+
+
+def _apply_printer_cfg(data: dict) -> list[str]:
+    by_stepper = {
+        str(e["stepper"]): e
+        for e in data.values()
+        if isinstance(e, dict) and e.get("stepper")
+    }
+    x_max = data.get("x_max")
+    y_max = data.get("y_max")
+    lines = PRINTER_CFG.read_text().splitlines()
+    section = ""
+    changes: list[str] = []
+    for i, line in enumerate(lines):
+        m = re.match(r"^\s*\[([^\]]+)\]\s*$", line)
+        if m:
+            section = m.group(1).strip()
+            continue
+        if section in by_stepper:
+            m2 = re.match(r"^(\s*endstop_pin:\s*)(\S+)(.*)$", line)
+            if m2:
+                expr = _pin_expr(by_stepper[section])
+                new = f"{m2.group(1)}{expr}{m2.group(3)}"
+                if new != line:
+                    lines[i] = new
+                    changes.append(f"{section}: {m2.group(2)} -> {expr}")
+        if section in ("stepper_x", "stepper_y"):
+            limit = x_max if section == "stepper_x" else y_max
+            if limit is not None:
+                m3 = re.match(r"^(\s*position_max:\s*)(\S+)(.*)$", line)
+                if m3:
+                    new = f"{m3.group(1)}{float(limit):g}{m3.group(3)}"
+                    if new != line:
+                        lines[i] = new
+                        changes.append(f"{section}: position_max {m3.group(2)} -> {float(limit):g}")
+    if changes:
+        shutil.copy2(PRINTER_CFG, PRINTER_CFG.with_name(PRINTER_CFG.name + ".bak"))
+        PRINTER_CFG.write_text("\n".join(lines) + "\n")
+    return changes
+
+
+class JogSettingsRequest(BaseModel):
+    move_x: float
+    move_y: float
+
+
+class MoveXYRequest(BaseModel):
+    dx: float
+    dy: float
+    speed: float = 5.0
+
+
+class HomeRequest(BaseModel):
+    axis: str = Field("x", pattern="^[xyz]{1,3}$")
+
+
+class JogRequest(BaseModel):
+    axis: str = Field("x", pattern="^[xyz]$")
+    distance: float = Field(..., gt=-1000, lt=1000)  # знаковый шаг, мм
+    speed: float = Field(5.0, gt=0, le=80)  # мм/с
+
+
+class EnableRequest(BaseModel):
+    x: float = 100.0
+    y: float = 100.0
+    z: float = 100.0
+
+
+class GcodeRequest(BaseModel):
+    script: str = Field(..., min_length=1, max_length=2000)
+
+
+class HoldRequest(BaseModel):
+    enabled: bool
+
+
+class ConfigRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=100000)
+
+
+class PolarityRequest(BaseModel):
+    polarity: dict[str, str]
+    x_max: float | None = None
+    y_max: float | None = None
+
+
+def _axis_limits() -> dict:
+    try:
+        settings = moon(
+            "/printer/objects/query?configfile=settings"
+        )["result"]["status"]["configfile"]["settings"]
+    except HTTPException:
+        return {}
+    out = {}
+    for section, axis in (("stepper_x", "x"), ("stepper_y", "y")):
+        cfg = settings.get(section) or {}
+        lo, hi = cfg.get("position_min"), cfg.get("position_max")
+        if lo is not None and hi is not None:
+            out[axis] = [float(lo), float(hi)]
+    return out
+
+
+@app.get("/api/status")
+def status() -> dict:
+    try:
+        info = moon("/printer/info")["result"]
+        query = moon(
+            "/printer/objects/query?toolhead=position,homed_axes"
+            "&motion_report=live_velocity"
+            "&stepper_enable=steppers"
+        )["result"]["status"]
+        pos = query["toolhead"]["position"]
+        steppers = query.get("stepper_enable", {}).get("steppers", {})
+        hold = any(steppers.values()) if steppers else True
+        es = _query_endstops()
+        endstops = {
+            "x_min": es.get("x_min", "—"),
+            "x_plus": _x_plus_state(),
+            "y_min": es.get("y_min", "—"),
+        }
+        return {
+            "state": info.get("state", "unknown"),
+            "message": info.get("state_message", ""),
+            "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
+            "homed": query["toolhead"].get("homed_axes", ""),
+            "velocity": query.get("motion_report", {}).get("live_velocity", 0.0),
+            "hold": hold,
+            "endstops": endstops,
+            "limits": _axis_limits(),
+        }
+    except HTTPException as exc:
+        return {
+            "state": "offline",
+            "message": str(exc.detail),
+            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "homed": "",
+            "velocity": 0.0,
+            "hold": True,
+            "endstops": {"x_min": "—", "x_plus": "—"},
+            "limits": {},
+        }
+
+
+@app.get("/api/diagnostics")
+def diagnostics() -> dict:
+    lines: list[str] = []
+    add = lines.append
+
+    add("=== ДИАГНОСТИКА ПУЛЬТА ===")
+    add(f"время: {datetime.now().isoformat(timespec='seconds')}")
+    add(f"проект: {PROJECT}")
+    add("")
+
+    serial = _read_serial()
+    add("== MCU ==")
+    add(f"serial (config): {serial or '—'}")
+    add(f"устройство: {'есть' if serial and Path(serial).exists() else 'НЕТ'}")
+    add("")
+
+    info: dict = {}
+    try:
+        info = moon("/printer/info")["result"]
+        add("== Klipper ==")
+        add(f"state: {info.get('state')}")
+        add(f"message: {(info.get('state_message') or '').strip()}")
+        add(f"version: {info.get('software_version')}  host: {info.get('hostname')}")
+    except HTTPException as exc:
+        add("== Klipper ==")
+        add(f"нет связи: {exc.detail}")
+    add("")
+
+    try:
+        status = moon(
+            "/printer/objects/query?toolhead=position,homed_axes"
+            "&motion_report=live_velocity&stepper_enable=steppers&mcu=mcu_version"
+        )["result"]["status"]
+        th = status.get("toolhead", {})
+        pos = th.get("position", [0.0, 0.0, 0.0, 0.0])
+        add("== Позиция ==")
+        add(f"X={pos[0]:.3f}  Y={pos[1]:.3f}  Z={pos[2]:.3f}  homed={th.get('homed_axes') or '—'}")
+        add(f"velocity={status.get('motion_report', {}).get('live_velocity', 0.0):.2f} мм/с")
+        add("")
+        add("== Удержание ==")
+        steppers = status.get("stepper_enable", {}).get("steppers", {})
+        if steppers:
+            for name, enabled in steppers.items():
+                add(f"{name}: {'вкл' if enabled else 'выкл'}")
+        else:
+            add("нет данных")
+        add("")
+        add("== MCU ==")
+        add(f"mcu_version: {status.get('mcu', {}).get('mcu_version') or '—'}")
+    except HTTPException as exc:
+        add(f"== Объекты ==\nнет: {exc.detail}")
+    add("")
+
+    add("== Концевики ==")
+    try:
+        send_gcode("QUERY_ENDSTOPS", 5.0)
+        line = "—"
+        for entry in reversed(_recent_gcode(20)):
+            msg = entry.get("message", "")
+            if "stepper_x:" in msg:
+                line = msg
+                break
+        add(line)
+    except HTTPException as exc:
+        add(f"нет: {exc.detail}")
+    add("")
+
+    try:
+        moon_info = moon("/server/info")["result"]
+        add("== Moonraker ==")
+        add(
+            f"klippy_connected={moon_info.get('klippy_connected')}  "
+            f"state={moon_info.get('klippy_state')}"
+        )
+        for warning in (moon_info.get("warnings") or [])[:3]:
+            add(f"warning: {warning}")
+        missing = moon_info.get("missing_klippy_requirements") or []
+        if missing:
+            add(f"missing_klippy_requirements: {', '.join(missing)}")
+    except HTTPException as exc:
+        add("== Moonraker ==")
+        add(f"нет связи: {exc.detail}")
+    add("")
+
+    add("== Последние команды/ошибки ==")
+    for entry in _recent_gcode(25)[-12:]:
+        add(f"[{entry.get('type', '?')}] {entry.get('message', '')}")
+    add("")
+
+    add("== klippy.log (хвост) ==")
+    log_file = info.get("log_file") or ""
+    log_path = PROJECT / "logs" / "klippy.log"
+    if log_file:
+        log_path = Path(log_file)
+        if not log_path.is_absolute():
+            log_path = PROJECT / log_path
+    for line in _tail(log_path):
+        add(line)
+
+    return {"result": "ok", "text": "\n".join(lines)}
+
+
+@app.post("/api/find_xplus")
+def find_xplus() -> dict:
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(
+            409, info.get("state_message") or f"Klipper: {info.get('state')}"
+        )
+    send_gcode("G28 X", 90.0)
+    step = 2.0
+    pos = 0.0
+    while pos < 200.0:
+        pos = min(200.0, pos + step)
+        send_gcode(f"G1 X{pos:.3f} F1800", 15.0)
+        if _button_state("x_plus") == "нажат":
+            cur = current_position()
+            return {"result": "ok", "found": True, "position": cur[0], "x_plus": pos}
+    cur = current_position()
+    return {"result": "ok", "found": False, "position": cur[0], "x_plus": pos}
+
+
+@app.post("/api/home")
+def home(req: HomeRequest) -> dict:
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(
+            409, info.get("state_message") or f"Klipper: {info.get('state')}"
+        )
+    script = "G28 " + " ".join(req.axis.upper())
+    send_gcode(script, 90.0)
+    pos = current_position()
+    return {
+        "result": "ok",
+        "script": script,
+        "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
+    }
+
+
+@app.post("/api/jog")
+def jog(req: JogRequest) -> dict:
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(
+            status_code=409,
+            detail=info.get("state_message") or f"Klipper: {info.get('state')}",
+        )
+    idx = AXIS_INDEX[req.axis]
+    pos = current_position()
+    target = pos[idx] + req.distance
+    axis = req.axis.upper()
+    feed = max(1.0, req.speed * 60.0)
+    script = f"G1 {axis}{target:.3f} F{feed:.0f}"
+    timeout = min(180.0, max(15.0, abs(req.distance) / max(req.speed, 0.1) + 10.0))
+    send_gcode(script, timeout)
+    new_pos = current_position()
+    return {
+        "result": "ok",
+        "script": script,
+        "position": {"x": new_pos[0], "y": new_pos[1], "z": new_pos[2]},
+    }
+
+
+@app.post("/api/move_xy")
+def move_xy(req: MoveXYRequest) -> dict:
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(
+            409, info.get("state_message") or f"Klipper: {info.get('state')}"
+        )
+    if not all(map(math.isfinite, (req.dx, req.dy, req.speed))):
+        raise HTTPException(400, "dx/dy/speed должны быть числами")
+    pos = current_position()
+    tx, ty = pos[0] + req.dx, pos[1] + req.dy
+    feed = max(1.0, req.speed * 60.0)
+    script = f"G1 X{tx:.3f} Y{ty:.3f} F{feed:.0f}"
+    dist = math.hypot(req.dx, req.dy)
+    timeout = min(180.0, max(15.0, dist / max(req.speed, 0.1) + 10.0))
+    send_gcode(script, timeout)
+    new_pos = current_position()
+    return {
+        "result": "ok",
+        "script": script,
+        "position": {"x": new_pos[0], "y": new_pos[1], "z": new_pos[2]},
+    }
+
+
+@app.post("/api/enable")
+def enable(req: EnableRequest) -> dict:
+    script = (
+        f"SET_KINEMATIC_POSITION X={req.x:.3f} "
+        f"Y={req.y:.3f} Z={req.z:.3f}"
+    )
+    send_gcode(script, 10.0)
+    return {"result": "ok", "script": script}
+
+
+@app.post("/api/hold")
+def hold(req: HoldRequest) -> dict:
+    if req.enabled:
+        script = "\n".join(
+            f"SET_STEPPER_ENABLE STEPPER=stepper_{axis} ENABLE=1"
+            for axis in ("x", "y", "z")
+        )
+    else:
+        script = "M18"
+    send_gcode(script, 10.0)
+    return {"result": "ok", "hold": req.enabled, "script": script}
+
+
+@app.post("/api/restart")
+def restart() -> dict:
+    moon("/printer/firmware_restart", "POST", 15.0)
+    return {"result": "ok"}
+
+
+@app.post("/api/stop")
+def stop() -> dict:
+    moon("/printer/emergency_stop", "POST", 10.0)
+    return {"result": "ok"}
+
+
+@app.post("/api/gcode")
+def gcode(req: GcodeRequest) -> dict:
+    send_gcode(req.script, 60.0)
+    return {"result": "ok"}
+
+
+def _load_jog_settings() -> dict:
+    try:
+        data = yaml.safe_load(JOG_YAML.read_text())
+    except OSError:
+        return {"move_x": 0.0, "move_y": 0.0}
+    except yaml.YAMLError as exc:
+        raise HTTPException(400, f"jog.yaml: {exc}")
+    if not isinstance(data, dict):
+        return {"move_x": 0.0, "move_y": 0.0}
+    try:
+        return {
+            "move_x": float(data.get("move_x", 0.0)),
+            "move_y": float(data.get("move_y", 0.0)),
+        }
+    except (TypeError, ValueError):
+        raise HTTPException(400, "jog.yaml: move_x/move_y должны быть числами")
+
+
+@app.get("/api/jog/settings")
+def get_jog_settings() -> dict:
+    return _load_jog_settings()
+
+
+@app.put("/api/jog/settings")
+def put_jog_settings(req: JogSettingsRequest) -> dict:
+    for name, value in (("move_x", req.move_x), ("move_y", req.move_y)):
+        if not math.isfinite(value) or abs(value) > 10000:
+            raise HTTPException(400, f"{name}: нужно число в пределах ±10000")
+    if JOG_YAML.exists():
+        shutil.copy2(JOG_YAML, JOG_YAML.with_name(JOG_YAML.name + ".bak"))
+    JOG_YAML.write_text(
+        "# Значения «Произвольно» для X и Y (пульт → Настройка).\n"
+        f"move_x: {req.move_x:g}\n"
+        f"move_y: {req.move_y:g}\n"
+    )
+    return {
+        "result": "ok",
+        "path": str(JOG_YAML),
+        "move_x": req.move_x,
+        "move_y": req.move_y,
+    }
+
+
+@app.get("/api/config")
+def get_config() -> dict:
+    data = _load_yaml()
+    entries = {}
+    for key, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        entries[key] = {
+            "label": entry.get("label", key),
+            "pin": entry.get("pin", ""),
+            "mode": _polarity_mode(entry),
+            "stepper": entry.get("stepper", ""),
+            "button": entry.get("button", ""),
+        }
+    return {
+        "path": str(CONFIG_YAML),
+        "text": CONFIG_YAML.read_text(),
+        "entries": entries,
+        "x_max": data.get("x_max"),
+        "y_max": data.get("y_max"),
+    }
+
+
+@app.put("/api/config")
+def put_config(req: ConfigRequest) -> dict:
+    try:
+        data = yaml.safe_load(req.text)
+    except yaml.YAMLError as exc:
+        raise HTTPException(400, f"YAML: {exc}")
+    _validate_endstops(data)
+    shutil.copy2(CONFIG_YAML, CONFIG_YAML.with_name(CONFIG_YAML.name + ".bak"))
+    CONFIG_YAML.write_text(req.text)
+    return {"result": "ok", "path": str(CONFIG_YAML)}
+
+
+@app.put("/api/config/polarity")
+def put_polarity(req: PolarityRequest) -> dict:
+    text = CONFIG_YAML.read_text()
+    for key, mode in req.polarity.items():
+        if mode not in ("high", "low", "low_pullup"):
+            raise HTTPException(400, f"{key}: полярность high/low/low_pullup")
+        text = _set_polarity_entry(text, key, mode)
+    if req.x_max is not None:
+        text = _set_max(text, "x_max", req.x_max)
+    if req.y_max is not None:
+        text = _set_max(text, "y_max", req.y_max)
+    data = yaml.safe_load(text)
+    _validate_endstops(data)
+    shutil.copy2(CONFIG_YAML, CONFIG_YAML.with_name(CONFIG_YAML.name + ".bak"))
+    CONFIG_YAML.write_text(text)
+    return {"result": "ok", "path": str(CONFIG_YAML)}
+
+
+@app.post("/api/config/apply")
+def apply_config() -> dict:
+    data = _load_yaml()
+    _validate_endstops(data)
+    changes = _apply_printer_cfg(data)
+    text = _gen_endstops_cfg(data)
+    if ENDSTOPS_CFG.exists():
+        shutil.copy2(ENDSTOPS_CFG, ENDSTOPS_CFG.with_name(ENDSTOPS_CFG.name + ".bak"))
+    ENDSTOPS_CFG.write_text(text)
+    return {
+        "result": "ok",
+        "changes": changes,
+        "printer_cfg": str(PRINTER_CFG),
+        "endstops_cfg": str(ENDSTOPS_CFG),
+    }
+
+
+@app.post("/api/restart_stack")
+def restart_stack() -> dict:
+    script = (
+        "sleep 0.5; "
+        f"{PROJECT}/scripts/3_pult_stop.sh; "
+        f"{PROJECT}/scripts/2_pult_start.sh"
+    )
+    RESTART_LOG.parent.mkdir(parents=True, exist_ok=True)
+    log = open(RESTART_LOG, "a", encoding="utf-8")
+    log.write(f"\n=== restart {datetime.now().isoformat(timespec='seconds')} ===\n")
+    log.flush()
+    subprocess.Popen(
+        ["/bin/sh", "-c", script],
+        cwd=str(PROJECT),
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+    )
+    return {"result": "ok", "message": "перезапуск стека запущен"}
+
+
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(BASE / "static" / "index.html")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8081)

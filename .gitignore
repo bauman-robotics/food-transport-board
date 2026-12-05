@@ -1,0 +1,40 @@
+# окружение и кэши
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.shots/
+.ffprof/
+
+# локальные параметры/железо
+config/params.yaml
+config/hardware.yaml
+config/*.bak
+
+# логи и рантайм
+*.log
+logs/
+run/
+moonraker-data/
+supervisor/logs/
+supervisor/run/
+supervisor/data/
+
+# вендоры и исходники Klipper/Moonraker
+klipper/
+klipper-host/
+moonraker/
+moonraker-env/
+MKS-Monster8/
+
+# скриншоты в корень не кладём (docs/screenshots — можно)
+/*.png
+
+# скриншоты в репозиторий не кладём
+/docs/screenshots/
+/docs/screenshot.png
+
+# SD-образы Marlin (бэкапы платы) — крупные бинарники, не в git
+/firmware/sd-backup/
+

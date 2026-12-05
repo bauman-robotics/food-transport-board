@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пульт наладки · Klipper</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="app">
+<header class="top">
+  <div class="brand">
+    <span class="logo">♜</span>
+    <span>Пульт наладки</span>
+    <span class="sub">Klipper / Monster8</span>
+  </div>
+  <div id="state" class="badge offline">—</div>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tab active" data-tab="pult" data-tip="Пульт: джог X/Y, удержание, концевики, стек" data-tip-pos="bottom">Пульт</button>
+    <button class="tab" data-tab="cfg" data-tip="Конфиг: полярность концевиков, лимиты X/Y" data-tip-pos="bottom">Конфиг</button>
+    <button class="tab" data-tab="set" data-tip="Настройка: прочитать состояние концевиков" data-tip-pos="bottom">Настройка</button>
+  </div>
+
+  <div id="tab-pult">
+  <section class="card pos-card">
+    <div class="pos-values">
+      <div class="pos-block">
+        <span class="axis-name">X</span>
+        <span class="pos-value" id="posX">—</span>
+        <span class="unit">мм</span>
+        <span class="pos-limit" id="limX"></span>
+      </div>
+      <div class="pos-block">
+        <span class="axis-name">Y</span>
+        <span class="pos-value" id="posY">—</span>
+        <span class="unit">мм</span>
+        <span class="pos-limit" id="limY"></span>
+      </div>
+    </div>
+    <div class="pos-extra">
+      <span>V <b id="vel">—</b> мм/с</span>
+      <span class="homed">homed <b id="homed">—</b></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <span class="label">Шаг</span>
+      <div class="chips" id="steps">
+        <button class="chip" data-step="1" data-tip="Шаг 1 мм">1 мм</button>
+        <button class="chip active" data-step="5" data-tip="Шаг 5 мм">5 мм</button>
+        <button class="chip" data-step="10" data-tip="Шаг 10 мм">10 мм</button>
+        <button class="chip" data-step="50" data-tip="Шаг 50 мм">50 мм</button>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Переместить</span>
+      <div class="step-pair">
+        <button id="stepXMinus" class="btn step-move" data-tip="Переместить X на шаг в минус (клавиша ←)">X −5</button>
+        <button id="stepXPlus" class="btn green step-move" data-tip="Переместить X на шаг в плюс (клавиша →)">X +5</button>
+      </div>
+      <div class="step-pair">
+        <button id="stepYMinus" class="btn step-move" data-tip="Переместить Y на шаг в минус">Y −5</button>
+        <button id="stepYPlus" class="btn green step-move" data-tip="Переместить Y на шаг в плюс">Y +5</button>
+      </div>
+    </div>
+    <div class="jog-hint" id="jogHint">шаг 5 мм · 5 мм/с</div>
+    <div class="row">
+      <span class="label">Скорость</span>
+      <input id="speed" type="range" min="1" max="50" step="1" value="5" title="Скорость джога, мм/с (1–50)">
+      <span class="speed-val"><b id="speedVal">5</b> мм/с</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="custom-grid">
+      <div class="custom-row">
+        <span class="jog-label">X</span>
+        <input id="customX" type="number" step="0.5" class="num" placeholder="мм" title="Расстояние по X, мм; минус — в обратную сторону">
+        <button id="moveX" class="btn green" data-tip="Переместить X на введённое расстояние">Переместить X</button>
+      </div>
+      <div class="custom-row">
+        <span class="jog-label">Y</span>
+        <input id="customY" type="number" step="0.5" class="num" placeholder="мм" title="Расстояние по Y, мм; минус — в обратную сторону">
+        <button id="moveY" class="btn green" data-tip="Переместить Y на введённое расстояние">Переместить Y</button>
+      </div>
+    </div>
+    <div class="custom-actions">
+      <button id="moveXY" class="btn green" data-tip="Переместить X и Y одновременно на введённые приращения">Переместить XY</button>
+    </div>
+    <div class="actions-note">минус — в обратную сторону; скорость из слайдера</div>
+  </section>
+
+  <section class="card actions">
+    <button id="enable" class="btn green" data-tip="SET_KINEMATIC_POSITION 100/100/100: разрешить движение без концевиков (стенд)">Разрешить движение</button>
+    <div class="actions-row">
+      <button id="homeX" class="btn" data-tip="G28 X: поедет к X−, остановится по концевику">Домой X (G28)</button>
+      <button id="homeY" class="btn" data-tip="G28 Y: поедет к Y−, остановится по концевику">Домой Y (G28)</button>
+      <button id="homeXY" class="btn" data-tip="G28 X Y: поедет к X− и Y−, остановится по концевикам">Домой XY</button>
+    </div>
+    <div class="actions-note">«Разрешить» — стендовая фикция; «Домой» — реальный хоуминг</div>
+    <div class="actions-row">
+      <button id="restart" class="btn" data-tip="FIRMWARE_RESTART: перезапуск MCU и перечитывание конфига">Перезапуск прошивки</button>
+      <button id="stop" class="btn red" data-tip="M112: аварийный стоп; после него нужен перезапуск прошивки">Стоп (M112)</button>
+    </div>
+    <button id="restartStack" class="btn" data-tip="Запустить scripts/3_pult_stop.sh и scripts/2_pult_start.sh (пульт пропадёт на 5–15 с)">Перезапуск стека (3 + 2)</button>
+    <div class="actions-note">остановит klippy/Moonraker/пульт и поднимет заново; 5–15 с</div>
+  </section>
+
+  <section class="card endstop-card">
+    <div class="row">
+      <span class="label">Концевики</span>
+      <span id="xMin" class="es">X− —</span>
+      <span id="xPlus" class="es">X+ —</span>
+      <span id="yMin" class="es">Y− —</span>
+    </div>
+  </section>
+
+  <section class="card hold-card">
+    <div class="hold-head">
+      <span class="label">Удержание</span>
+      <span id="holdBadge" class="badge">—</span>
+    </div>
+    <div class="hold-actions">
+      <button id="holdOn" class="btn green" data-tip="Подать ток в обмотки: SET_STEPPER_ENABLE x/y/z">Взять ток</button>
+      <button id="holdOff" class="btn" data-tip="Снять ток: M18. Свист пропадёт, моторы свободны">Снять ток (M18)</button>
+    </div>
+    <div class="hold-note">M18 снимает ток со всех моторов.</div>
+  </section>
+
+  <div id="log" class="log">Готово</div>
+  </div>
+
+  <div id="tab-cfg" hidden>
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Конфиг</span>
+        <span id="cfgPath" class="cfg-path">config/endstops.yaml</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">X max</span>
+        <input id="xMax" type="number" min="1" max="1000" step="1" class="num" data-tip="position_max для [stepper_x], мм — софт-лимит по X">
+        <span class="cfg-path">мм, position_max [stepper_x]</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">Y max</span>
+        <input id="yMax" type="number" min="1" max="1000" step="1" class="num" data-tip="position_max для [stepper_y], мм — софт-лимит по Y">
+        <span class="cfg-path">мм, position_max [stepper_y]</span>
+      </div>
+      <div id="polList" class="pol-list"></div>
+      <div class="cfg-actions">
+        <button id="cfgSave" class="btn green" data-tip="Записать полярность и лимиты в config/endstops.yaml (старый — .bak)">Сохранить в конфиг</button>
+        <button id="cfgReload" class="btn" data-tip="Перечитать config/endstops.yaml; несохранённые изменения отменятся">Перечитать</button>
+        <button id="cfgApply" class="btn" data-tip="Пересобрать endstops.cfg и обновить endstop_pin/position_max в printer.cfg">Применить к Klipper</button>
+      </div>
+      <div id="cfgMsg" class="log">…</div>
+    </section>
+  </div>
+
+  <div id="tab-set" hidden>
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Настройка</span>
+        <span class="cfg-path">концевики</span>
+      </div>
+      <div class="cfg-actions">
+        <button id="readEndstops" class="btn green" data-tip="QUERY_ENDSTOPS + состояние X+: снимок на сейчас">Прочитать состояние концевиков</button>
+        <button id="findXplus" class="btn" data-tip="G28 X, затем шаг 2 мм до срабатывания X+; покажет позицию X+">Найти X+</button>
+      </div>
+      <div id="esResult" class="pol-list"></div>
+      <div id="esRaw" class="log">—</div>
+      <div id="findResult" class="log">—</div>
+    </section>
+
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Значения перемещения</span>
+        <span class="cfg-path">config/jog.yaml</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">X</span>
+        <input id="setMoveX" type="number" step="0.5" class="num" placeholder="мм">
+        <span class="label">Y</span>
+        <input id="setMoveY" type="number" step="0.5" class="num" placeholder="мм">
+      </div>
+      <div class="cfg-actions">
+        <button id="saveMove" class="btn green" data-tip="Записать значения в config/jog.yaml (старый — .bak)">Сохранить в конфиг файл</button>
+        <button id="loadMove" class="btn" data-tip="Перечитать config/jog.yaml">Загрузить</button>
+      </div>
+      <div id="moveMsg" class="log">—</div>
+    </section>
+  </div>
+</main>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

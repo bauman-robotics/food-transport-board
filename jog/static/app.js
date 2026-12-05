@@ -1,0 +1,612 @@
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  step: Number(localStorage.getItem("jog.step") || 5),
+  speed: Number(localStorage.getItem("jog.speed") || 5),
+  busy: false,
+  last: null,
+  cfgLoaded: false,
+  restarting: false,
+  entries: {},
+};
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* no body */ }
+  if (!res.ok) {
+    const detail = data && data.detail;
+    throw new Error(typeof detail === "string" ? detail : `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function log(msg, isErr = false) {
+  const el = $("log");
+  el.textContent = msg;
+  el.classList.toggle("err", !!isErr);
+}
+
+function fmt(n) { return Number(n).toFixed(1); }
+
+const ES_LABELS = {
+  TRIGGERED: "сработал",
+  open: "не сработал",
+  "нажат": "сработал",
+  "отпущен": "не сработал",
+};
+function esText(st) { return ES_LABELS[st] || st || "—"; }
+
+function setEs(id, label, st, onState) {
+  const el = $(id);
+  el.textContent = `${label} ${esText(st)}`;
+  el.classList.toggle("on", st === onState);
+}
+
+function syncChips() {
+  document.querySelectorAll("#steps .chip").forEach((c) =>
+    c.classList.toggle("active", Number(c.dataset.step) === state.step));
+  $("speed").value = state.speed;
+  $("speedVal").textContent = state.speed;
+  $("jogHint").textContent = `шаг ${state.step} мм · ${state.speed} мм/с`;
+  $("stepXMinus").textContent = `X −${state.step}`;
+  $("stepXPlus").textContent = `X +${state.step}`;
+  $("stepYMinus").textContent = `Y −${state.step}`;
+  $("stepYPlus").textContent = `Y +${state.step}`;
+  $("stepXMinus").dataset.tip = `Переместить X на ${state.step} мм в минус`;
+  $("stepXPlus").dataset.tip = `Переместить X на ${state.step} мм в плюс`;
+  $("stepYMinus").dataset.tip = `Переместить Y на ${state.step} мм в минус`;
+  $("stepYPlus").dataset.tip = `Переместить Y на ${state.step} мм в плюс`;
+}
+
+function setBusy(b) {
+  state.busy = b;
+  document.querySelectorAll(".jogbtn, .chip, .btn").forEach((el) => (el.disabled = b));
+  $("findXplus").disabled = b;
+  // стоп должен быть доступен всегда (кроме offline)
+  $("stop").disabled = state.last ? state.last.state === "offline" : false;
+}
+
+function render(s) {
+  state.last = s;
+  const badge = $("state");
+  const labels = {
+    ready: "готов", shutdown: "shutdown", startup: "старт", offline: "нет связи",
+  };
+  badge.textContent = labels[s.state] || s.state;
+  badge.className = "badge " + s.state;
+
+  $("posX").textContent = fmt(s.position.x);
+  $("posY").textContent = fmt(s.position.y);
+  const lim = s.limits || {};
+  $("limX").textContent = lim.x ? `${fmt(lim.x[0])}…${fmt(lim.x[1])}` : "";
+  $("limY").textContent = lim.y ? `${fmt(lim.y[0])}…${fmt(lim.y[1])}` : "";
+  $("vel").textContent = fmt(s.velocity);
+  const homed = $("homed");
+  homed.textContent = s.homed || "—";
+  homed.classList.toggle("warn", !s.homed);
+
+  const es = s.endstops || {};
+  setEs("xMin", "X−", es.x_min || "—", "TRIGGERED");
+  setEs("xPlus", "X+", es.x_plus || "—", "нажат");
+  setEs("yMin", "Y−", es.y_min || "—", "TRIGGERED");
+
+  const ready = s.state === "ready";
+  const hold = s.hold !== false;
+  const holdBadge = $("holdBadge");
+  if (s.state === "offline") {
+    holdBadge.textContent = "—";
+    holdBadge.className = "badge";
+  } else {
+    holdBadge.textContent = hold ? "вкл" : "выкл";
+    holdBadge.className = "badge " + (hold ? "ready" : "off");
+  }
+  $("moveX").disabled = !ready || state.busy || !hold;
+  $("moveY").disabled = !ready || state.busy || !hold;
+  $("moveXY").disabled = !ready || state.busy || !hold;
+  $("stepXMinus").disabled = !ready || state.busy || !hold;
+  $("stepXPlus").disabled = !ready || state.busy || !hold;
+  $("stepYMinus").disabled = !ready || state.busy || !hold;
+  $("stepYPlus").disabled = !ready || state.busy || !hold;
+  $("enable").disabled = state.busy || s.state === "offline";
+  $("holdOn").disabled = s.state === "offline" || hold || state.busy;
+  $("holdOff").disabled = s.state === "offline" || !hold || state.busy;
+  $("homeX").disabled = !ready || state.busy;
+  $("homeY").disabled = !ready || state.busy;
+  $("homeXY").disabled = !ready || state.busy;
+  $("stop").disabled = s.state === "offline";
+
+  if (!ready && s.state === "shutdown") {
+    log("Klipper в shutdown: нажми «Перезапуск прошивки», затем «Разрешить движение».", true);
+  } else if (ready && !hold) {
+    log("Удержание снято — моторы свободны. Для движения нажми «Взять ток».");
+  } else if (!s.homed && ready) {
+    log("Оси не хоумлены. Для стенда нажми «Разрешить движение».");
+  }
+}
+
+async function refresh() {
+  try {
+    const s = await api("/api/status");
+    render(s);
+  } catch (e) {
+    log(e.message, true);
+  }
+}
+
+async function jog(axis, sign) {
+  if (state.busy) return;
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
+    return;
+  }
+  if (!state.last.homed) {
+    log("Ось не хоумлена — нажми «Домой X/Y» или «Разрешить движение».", true);
+    return;
+  }
+  setBusy(true);
+  const distance = sign * state.step;
+  log(`G1 ${axis.toUpperCase()}${distance > 0 ? "+" : ""}${distance} @ ${state.speed} мм/с …`);
+  try {
+    const r = await api("/api/jog", {
+      method: "POST",
+      body: JSON.stringify({ axis, distance, speed: state.speed }),
+    });
+    log(`ok · ${r.script} · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+    syncChips();
+  }
+}
+
+async function loadMoveSettings() {
+  const msg = $("moveMsg");
+  try {
+    const r = await api("/api/jog/settings");
+    $("setMoveX").value = r.move_x ?? 0;
+    $("setMoveY").value = r.move_y ?? 0;
+    $("customX").value = r.move_x ?? 0;
+    $("customY").value = r.move_y ?? 0;
+    msg.classList.remove("err");
+    msg.textContent = "Загружено из config/jog.yaml";
+  } catch (e) {
+    msg.classList.add("err");
+    msg.textContent = e.message;
+  }
+}
+
+async function saveMoveSettings() {
+  const msg = $("moveMsg");
+  const move_x = Number($("setMoveX").value);
+  const move_y = Number($("setMoveY").value);
+  if (!Number.isFinite(move_x) || !Number.isFinite(move_y)) {
+    msg.classList.add("err");
+    msg.textContent = "Нужны числа по X и Y";
+    return;
+  }
+  try {
+    const r = await api("/api/jog/settings", {
+      method: "PUT",
+      body: JSON.stringify({ move_x, move_y }),
+    });
+    $("customX").value = r.move_x;
+    $("customY").value = r.move_y;
+    msg.classList.remove("err");
+    msg.textContent = `Сохранено в ${r.path} (старый — .bak)`;
+  } catch (e) {
+    msg.classList.add("err");
+    msg.textContent = e.message;
+  }
+}
+
+async function moveXY() {
+  if (state.busy) return;
+  const dx = Number($("customX").value);
+  const dy = Number($("customY").value);
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) {
+    log("Введи приращения по X и Y (одно может быть 0, оба нуля — нельзя).", true);
+    return;
+  }
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
+    return;
+  }
+  const homed = state.last.homed || "";
+  if (!homed.includes("x") || !homed.includes("y")) {
+    log("Для XY нужны обе оси — нажми «Домой XY».", true);
+    return;
+  }
+  setBusy(true);
+  log(`G1 X+${dx} Y+${dy} @ ${state.speed} мм/с …`);
+  try {
+    const r = await api("/api/move_xy", {
+      method: "POST",
+      body: JSON.stringify({ dx, dy, speed: state.speed }),
+    });
+    log(`ok · ${r.script} · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
+}
+
+async function moveAxis(axis) {
+  if (state.busy) return;
+  const input = axis === "x" ? $("customX") : $("customY");
+  const value = Number(input.value);
+  if (!Number.isFinite(value) || value === 0) {
+    log(`Введи расстояние по ${axis.toUpperCase()}, мм (например 12.5 или -8).`, true);
+    return;
+  }
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
+    return;
+  }
+  if (!state.last.homed) {
+    log("Ось не хоумлена — нажми «Домой X/Y» или «Разрешить движение».", true);
+    return;
+  }
+  setBusy(true);
+  log(`G1 ${axis.toUpperCase()}${value > 0 ? "+" : ""}${value} @ ${state.speed} мм/с …`);
+  try {
+    const r = await api("/api/jog", {
+      method: "POST",
+      body: JSON.stringify({ axis, distance: value, speed: state.speed }),
+    });
+    log(`ok · ${r.script} · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
+}
+
+async function homeAxis(axis) {
+  if (state.busy) return;
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
+    return;
+  }
+  setBusy(true);
+  log(`G28 ${axis.toUpperCase()} — хоуминг по концевику…`);
+  try {
+    const r = await api("/api/home", {
+      method: "POST",
+      body: JSON.stringify({ axis }),
+    });
+    const p = r.position;
+    log(`ok · ${r.script} · X=${fmt(p.x)} Y=${fmt(p.y)} Z=${fmt(p.z)}`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
+}
+
+async function setHold(enabled) {
+  if (state.busy) return;
+  setBusy(true);
+  log(enabled ? "SET_STEPPER_ENABLE x/y/z · беру ток…" : "M18 · снимаю удержание…");
+  try {
+    const r = await api("/api/hold", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+    log(`ok · ${r.script.split("\n").join(" · ")}`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
+}
+
+async function enableMotion() {
+  if (state.busy) return;
+  setBusy(true);
+  try {
+    const r = await api("/api/enable", { method: "POST", body: "{}" });
+    log(`ok · ${r.script}`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
+}
+
+function setCfgMsg(msg, isErr = false) {
+  const el = $("cfgMsg");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle("err", !!isErr);
+}
+
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach((t) =>
+    t.classList.toggle("active", t.dataset.tab === name));
+  $("tab-pult").hidden = name !== "pult";
+  $("tab-cfg").hidden = name !== "cfg";
+  $("tab-set").hidden = name !== "set";
+  if (name === "cfg" && !state.cfgLoaded) loadConfig();
+}
+
+function renderPolarity() {
+  const box = $("polList");
+  if (!box) return;
+  box.innerHTML = "";
+  const modes = [
+    ["high", "высокий", "Активный высокий: замыкание на + (4 В), пин без ^ и !"],
+    ["low", "низкий", "Активный низкий без pull-up: NO на GND, пин !"],
+    ["low_pullup", "низкий + pull-up", "Активный низкий с внутренним pull-up: пин ^!"],
+  ];
+  Object.entries(state.entries || {}).forEach(([key, entry]) => {
+    const row = document.createElement("div");
+    row.className = "pol-row";
+
+    const name = document.createElement("span");
+    name.className = "pol-name";
+    name.textContent = entry.label || key;
+    row.appendChild(name);
+
+    const pin = document.createElement("span");
+    pin.className = "pol-pin";
+    pin.textContent = entry.pin || "";
+    row.appendChild(pin);
+
+    const chips = document.createElement("div");
+    chips.className = "pol-chips";
+    modes.forEach(([mode, label, tip]) => {
+      const btn = document.createElement("button");
+      btn.className = "chip" + (entry.mode === mode ? " active" : "");
+      btn.textContent = label;
+      btn.dataset.tip = tip;
+      btn.addEventListener("click", () => {
+        entry.mode = mode;
+        renderPolarity();
+      });
+      chips.appendChild(btn);
+    });
+    row.appendChild(chips);
+
+    const kind = document.createElement("span");
+    kind.className = "pol-kind";
+    kind.textContent = entry.stepper || (entry.button ? "button " + entry.button : "");
+    row.appendChild(kind);
+
+    box.appendChild(row);
+  });
+}
+
+async function loadConfig() {
+  setCfgMsg("Загружаю…");
+  try {
+    const r = await api("/api/config");
+    state.entries = r.entries || {};
+    $("cfgPath").textContent = r.path;
+    $("xMax").value = r.x_max ?? "";
+    $("yMax").value = r.y_max ?? "";
+    renderPolarity();
+    state.cfgLoaded = true;
+    setCfgMsg("Загружено: " + r.path);
+  } catch (e) {
+    setCfgMsg(e.message, true);
+  }
+}
+
+async function saveConfig() {
+  const polarity = {};
+  Object.entries(state.entries || {}).forEach(([key, entry]) => {
+    polarity[key] = entry.mode;
+  });
+  const xMax = Number($("xMax").value);
+  const yMax = Number($("yMax").value);
+  if (!Number.isFinite(xMax) || xMax <= 0) {
+    setCfgMsg("X max: нужно число больше 0", true);
+    return;
+  }
+  if (!Number.isFinite(yMax) || yMax <= 0) {
+    setCfgMsg("Y max: нужно число больше 0", true);
+    return;
+  }
+  try {
+    const r = await api("/api/config/polarity", {
+      method: "PUT",
+      body: JSON.stringify({ polarity, x_max: xMax, y_max: yMax }),
+    });
+    state.cfgLoaded = true;
+    setCfgMsg("Сохранено в конфиг: " + r.path + " (старый — .bak). Дальше — «Применить к Klipper».");
+  } catch (e) {
+    setCfgMsg(e.message, true);
+  }
+}
+
+async function applyConfig() {
+  if (!confirm("Применить YAML: обновить endstop_pin в printer.cfg и пересобрать endstops.cfg?\nСтарые файлы сохранятся как .bak.")) return;
+  try {
+    const r = await api("/api/config/apply", { method: "POST" });
+    const ch = r.changes && r.changes.length ? r.changes.join("; ") : "изменений в printer.cfg нет";
+    setCfgMsg("Применено. " + ch + ". Перезапусти прошивку (или «Перезапуск стека»).");
+    state.cfgLoaded = false;
+  } catch (e) {
+    setCfgMsg(e.message, true);
+  }
+}
+
+async function restartStack() {
+  if (!confirm("Перезапустить стек: ./scripts/3_pult_stop.sh + ./scripts/2_pult_start.sh?\nПульт пропадёт на 5–15 секунд, страница обновится сама.")) return;
+  try {
+    await api("/api/restart_stack", { method: "POST" });
+    log("Перезапуск стека… страница обновится через 15 с.");
+    state.restarting = true;
+    $("restartStack").disabled = true;
+    setTimeout(() => location.reload(), 15000);
+  } catch (e) {
+    log(e.message, true);
+  }
+}
+
+async function readEndstops() {
+  const box = $("esResult");
+  const raw = $("esRaw");
+  box.innerHTML = "";
+  raw.className = "log";
+  raw.textContent = "Читаю…";
+  try {
+    const r = await api("/api/endstops");
+    (r.entries || []).forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = "pol-row";
+
+      const name = document.createElement("span");
+      name.className = "pol-name";
+      name.textContent = entry.label || entry.key;
+      row.appendChild(name);
+
+      const pin = document.createElement("span");
+      pin.className = "pol-pin";
+      pin.textContent = entry.pin || "";
+      row.appendChild(pin);
+
+      const chip = document.createElement("span");
+      const on = ["TRIGGERED", "нажат"].includes(entry.state);
+      chip.className = "es" + (on ? " on" : "");
+      chip.textContent = esText(entry.state);
+      row.appendChild(chip);
+
+      const kind = document.createElement("span");
+      kind.className = "pol-kind";
+      kind.textContent = entry.kind === "button" ? "кнопка" : "stepper";
+      row.appendChild(kind);
+
+      box.appendChild(row);
+    });
+    raw.textContent = r.raw || "—";
+    raw.classList.toggle("err", !r.ok);
+  } catch (e) {
+    raw.textContent = e.message;
+    raw.classList.add("err");
+  }
+}
+
+async function findXplus() {
+  const el = $("findResult");
+  el.className = "log";
+  el.textContent = "Ищу X+: G28 X, затем шаги по 2 мм до срабатывания…";
+  setBusy(true);
+  try {
+    const r = await api("/api/find_xplus", { method: "POST" });
+    if (r.found) {
+      el.textContent = `X+ найден на X=${r.position.toFixed(1)} мм (после G28 X, шаг 2 мм)`;
+    } else {
+      el.textContent = `X+ не сработал до ${r.x_plus.toFixed(0)} мм (X=${r.position.toFixed(1)})`;
+      el.classList.add("err");
+    }
+  } catch (e) {
+    el.textContent = e.message;
+    el.classList.add("err");
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
+}
+
+async function restartFirmware() {
+  if (state.busy) return;
+  setBusy(true);
+  log("Перезапуск прошивки…");
+  try {
+    await api("/api/restart", { method: "POST" });
+    log("Прошивка перезапущена. Нажми «Разрешить движение».");
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    setTimeout(refresh, 800);
+  }
+}
+
+async function emergencyStop() {
+  if (!confirm("M112: аварийный стоп. После него нужен «Перезапуск прошивки». Продолжить?")) return;
+  try {
+    await api("/api/stop", { method: "POST" });
+    log("M112 отправлен. Нужен перезапуск прошивки.", true);
+  } catch (e) {
+    log(e.message, true);
+  }
+  refresh();
+}
+
+function bind() {
+  document.querySelectorAll("#steps .chip").forEach((c) =>
+    c.addEventListener("click", () => {
+      state.step = Number(c.dataset.step);
+      localStorage.setItem("jog.step", state.step);
+      syncChips();
+    }));
+
+  $("speed").addEventListener("input", (e) => {
+    state.speed = Number(e.target.value);
+    localStorage.setItem("jog.speed", state.speed);
+    syncChips();
+  });
+
+  $("moveX").addEventListener("click", () => moveAxis("x"));
+  $("moveY").addEventListener("click", () => moveAxis("y"));
+  $("stepXMinus").addEventListener("click", () => jog("x", -1));
+  $("stepXPlus").addEventListener("click", () => jog("x", 1));
+  $("stepYMinus").addEventListener("click", () => jog("y", -1));
+  $("stepYPlus").addEventListener("click", () => jog("y", 1));
+  $("moveXY").addEventListener("click", moveXY);
+  $("saveMove").addEventListener("click", saveMoveSettings);
+  $("loadMove").addEventListener("click", loadMoveSettings);
+  $("holdOn").addEventListener("click", () => setHold(true));
+  $("holdOff").addEventListener("click", () => setHold(false));
+  $("enable").addEventListener("click", enableMotion);
+  $("homeX").addEventListener("click", () => homeAxis("x"));
+  $("homeY").addEventListener("click", () => homeAxis("y"));
+  $("homeXY").addEventListener("click", () => homeAxis("xy"));
+  $("restart").addEventListener("click", restartFirmware);
+  $("stop").addEventListener("click", emergencyStop);
+  $("restartStack").addEventListener("click", restartStack);
+
+  document.querySelectorAll(".tab").forEach((t) =>
+    t.addEventListener("click", () => showTab(t.dataset.tab)));
+  $("cfgSave").addEventListener("click", saveConfig);
+  $("cfgReload").addEventListener("click", loadConfig);
+  $("cfgApply").addEventListener("click", applyConfig);
+  $("readEndstops").addEventListener("click", readEndstops);
+  $("findXplus").addEventListener("click", findXplus);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); jog("x", -1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); jog("x", 1); }
+  });
+}
+
+function fitScreen() {
+  const app = document.getElementById("app");
+  if (!app) return;
+  const scale = Math.min(window.innerWidth / 1680, window.innerHeight / 1050);
+  app.style.zoom = String(Math.max(scale, 0.2));
+}
+
+window.addEventListener("resize", fitScreen);
+
+bind();
+syncChips();
+fitScreen();
+loadMoveSettings();
+refresh();
+setInterval(refresh, 800);
