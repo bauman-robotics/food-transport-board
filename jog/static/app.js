@@ -107,6 +107,12 @@ function render(s) {
   $("moveX").disabled = !ready || state.busy || !hold;
   $("moveY").disabled = !ready || state.busy || !hold;
   $("moveXY").disabled = !ready || state.busy || !hold;
+  $("actForward").disabled = !ready || state.busy;
+  $("actBack").disabled = !ready || state.busy;
+  $("actStop").disabled = !ready || state.busy;
+  $("convForward").disabled = !ready || state.busy;
+  $("convBack").disabled = !ready || state.busy;
+  $("convStop").disabled = !ready || state.busy;
   $("stepXMinus").disabled = !ready || state.busy || !hold;
   $("stepXPlus").disabled = !ready || state.busy || !hold;
   $("stepYMinus").disabled = !ready || state.busy || !hold;
@@ -202,6 +208,35 @@ async function saveMoveSettings() {
   } catch (e) {
     msg.classList.add("err");
     msg.textContent = e.message;
+  }
+}
+
+async function actuator(action, device = "actuator") {
+  if (state.busy) return;
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
+    return;
+  }
+  const isConv = device === "conveyor";
+  const speed = Number(isConv ? $("convSpeed").value : $("actSpeed").value) / 100;
+  setBusy(true);
+  try {
+    await api("/api/actuator", {
+      method: "POST",
+      body: JSON.stringify({ device, action, speed }),
+    });
+    const badge = $(isConv ? "convBadge" : "actBadge");
+    badge.textContent = action === "forward" ? "вперёд" : action === "back" ? "назад" : "стоп";
+    badge.className = "badge " + (action === "stop" ? "" : "ready");
+    const en = $(isConv ? "convEnBadge" : "actEnBadge");
+    en.textContent = action === "stop" ? "EN off" : "EN on";
+    en.className = "badge " + (action === "stop" ? "" : "ready");
+    log(`${isConv ? "Конвейер" : "Привод"}: ${action} · ${Math.round(speed * 100)}%`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
   }
 }
 
@@ -447,7 +482,8 @@ async function restartStack() {
   if (!confirm("Перезапустить стек: ./scripts/3_pult_stop.sh + ./scripts/2_pult_start.sh?\nПульт пропадёт на 5–15 секунд, страница обновится сама.")) return;
   try {
     await api("/api/restart_stack", { method: "POST" });
-    log("Перезапуск стека… страница обновится через 15 с.");
+    sessionStorage.setItem("stackRestartAt", String(Date.now()));
+    log("Перезапуск стека… страница обновится сама, когда пульт поднимется.");
     state.restarting = true;
     $("restartStack").disabled = true;
     setTimeout(() => location.reload(), 15000);
@@ -568,6 +604,18 @@ function bind() {
   $("stepYMinus").addEventListener("click", () => jog("y", -1));
   $("stepYPlus").addEventListener("click", () => jog("y", 1));
   $("moveXY").addEventListener("click", moveXY);
+  $("actForward").addEventListener("click", () => actuator("forward"));
+  $("actBack").addEventListener("click", () => actuator("back"));
+  $("actStop").addEventListener("click", () => actuator("stop"));
+  $("actSpeed").addEventListener("input", (e) => {
+    $("actSpeedVal").textContent = e.target.value;
+  });
+  $("convForward").addEventListener("click", () => actuator("forward", "conveyor"));
+  $("convBack").addEventListener("click", () => actuator("back", "conveyor"));
+  $("convStop").addEventListener("click", () => actuator("stop", "conveyor"));
+  $("convSpeed").addEventListener("input", (e) => {
+    $("convSpeedVal").textContent = e.target.value;
+  });
   $("saveMove").addEventListener("click", saveMoveSettings);
   $("loadMove").addEventListener("click", loadMoveSettings);
   $("holdOn").addEventListener("click", () => setHold(true));
@@ -603,6 +651,12 @@ function fitScreen() {
 }
 
 window.addEventListener("resize", fitScreen);
+
+const _restartAt = Number(sessionStorage.getItem("stackRestartAt") || "0");
+if (_restartAt && Date.now() - _restartAt < 120000) {
+  sessionStorage.removeItem("stackRestartAt");
+  window.addEventListener("load", () => log("Стек перезапущен — пульт на связи, можно работать."));
+}
 
 bind();
 syncChips();
