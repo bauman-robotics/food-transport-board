@@ -718,3 +718,24 @@ html { overflow: hidden; }
   gap: 12px;
   min-width: 0;
 }
+
+/* EN-кнопки и кнопки лога — компактные, как бейдж EN */
+.act-row .btn,
+.log-bar .btn {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 11px;
+}
+
+.log-bar {
+  justify-content: flex-start;
+}
+
+/* основные кнопки привода — широкие (flex:1), EN и лог — компактные */
+.act-row .btn { flex: 1; }
+#actEnOn, #actEnOff, #convEnOn, #convEnOff,
+#logClear, #logCopy {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 11px;
+}

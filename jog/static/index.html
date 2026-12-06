@@ -139,6 +139,10 @@
       <button id="actBack" class="btn" data-tip="Подать ШИМ на L_PWM: привод задвигается">Назад</button>
       <button id="actStop" class="btn red" data-tip="Снять ШИМ: привод стоит (мост включён)">Стоп</button>
     </div>
+    <div class="act-row">
+      <button id="actEnOn" class="btn green" data-tip="SET_PIN z_en=1">EN вкл</button>
+      <button id="actEnOff" class="btn" data-tip="SET_PIN z_en=0">EN выкл</button>
+    </div>
     <div class="row">
       <span class="label">Скорость</span>
       <input id="actSpeed" type="range" min="0" max="100" step="5" value="60" title="Скважность ШИМ, %">
