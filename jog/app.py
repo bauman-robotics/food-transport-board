@@ -646,9 +646,11 @@ def actuator(req: ActuatorRequest) -> dict:
         )
     speed = float(req.speed)
     prefix = "conveyor" if req.device == "conveyor" else "z"
+    en_on = None
     if req.action != "stop" and speed > 0.0:
         # включаем мост
-        send_gcode(f"SET_PIN PIN={prefix}_en VALUE=1", 5.0)
+        en_on = f"SET_PIN PIN={prefix}_en VALUE=1"
+        send_gcode(en_on, 5.0)
     if req.action == "stop" or speed <= 0.0:
         # brake: обе половины моста включены (R_PWM=1, L_PWM=1) — привод
         # тормозит сразу, без выбега по инерции (coast был при pwm=0)
@@ -666,8 +668,17 @@ def actuator(req: ActuatorRequest) -> dict:
             f"SET_PIN PIN={prefix}_dir VALUE=1",
             f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
         ]
+    if en_on:
+        scripts.insert(0, en_on)
     for script in scripts:
         send_gcode(script, 5.0)
+    if req.action == "stop" or speed <= 0.0:
+        # после торможения снимаем EN: мост полностью выключается, привод
+        # не удерживается током (на осциллографе EN: 1 -> 0)
+        time.sleep(0.3)
+        en_off = f"SET_PIN PIN={prefix}_en VALUE=0"
+        send_gcode(en_off, 5.0)
+        scripts.append(en_off)
     return {
         "result": "ok",
         "device": req.device,
