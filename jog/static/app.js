@@ -7,6 +7,7 @@ const state = {
   restartPending: false,
   last: null,
   cfgLoaded: false,
+  lastLog: "",
   restarting: false,
   entries: {},
 };
@@ -28,6 +29,8 @@ async function api(path, opts = {}) {
 function log(msg, isErr = false) {
   const el = $("log");
   if (!el) return;
+  if (!isErr && msg === state.lastLog && el.lastChild) return;
+  state.lastLog = msg;
   const line = document.createElement("div");
   line.className = "log-line" + (isErr ? " err" : "");
   line.textContent = msg;
@@ -119,6 +122,10 @@ function render(s) {
   $("convForward").disabled = !ready || state.busy;
   $("convBack").disabled = !ready || state.busy;
   $("convStop").disabled = !ready || state.busy;
+  $("actEnOn").disabled = !ready || state.busy;
+  $("actEnOff").disabled = !ready || state.busy;
+  $("convEnOn").disabled = !ready || state.busy;
+  $("convEnOff").disabled = !ready || state.busy;
   $("stepXMinus").disabled = !ready || state.busy || !hold;
   $("stepXPlus").disabled = !ready || state.busy || !hold;
   $("stepYMinus").disabled = !ready || state.busy || !hold;
@@ -217,6 +224,41 @@ async function saveMoveSettings() {
   } catch (e) {
     msg.classList.add("err");
     msg.textContent = e.message;
+  }
+}
+
+async function setEn(device, enabled) {
+  if (state.busy) return;
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
+    return;
+  }
+  setBusy(true);
+  try {
+    const r = await api("/api/en", { method: "POST", body: JSON.stringify({ device, enabled }) });
+    log(`${device === "conveyor" ? "Конвейер" : "Привод"}: EN ${enabled ? "вкл" : "выкл"} (${r.script})`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
+}
+
+function logClear() {
+  const el = $("log");
+  if (el) el.innerHTML = "";
+  state.lastLog = "";
+}
+
+async function logCopy() {
+  const el = $("log");
+  const text = el ? Array.from(el.children).map((l) => l.textContent).join("\n") : "";
+  try {
+    await navigator.clipboard.writeText(text);
+    log("Лог скопирован в буфер обмена.");
+  } catch (e) {
+    log("Не удалось скопировать: " + e.message, true);
   }
 }
 
@@ -625,6 +667,12 @@ function bind() {
   $("convSpeed").addEventListener("input", (e) => {
     $("convSpeedVal").textContent = e.target.value;
   });
+  $("actEnOn").addEventListener("click", () => setEn("actuator", true));
+  $("actEnOff").addEventListener("click", () => setEn("actuator", false));
+  $("convEnOn").addEventListener("click", () => setEn("conveyor", true));
+  $("convEnOff").addEventListener("click", () => setEn("conveyor", false));
+  $("logClear").addEventListener("click", logClear);
+  $("logCopy").addEventListener("click", logCopy);
   $("saveMove").addEventListener("click", saveMoveSettings);
   $("loadMove").addEventListener("click", loadMoveSettings);
   $("holdOn").addEventListener("click", () => setHold(true));

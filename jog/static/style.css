@@ -683,3 +683,16 @@ html { overflow: hidden; }
 
 .log-line:last-child { border-bottom: none; }
 .log-line.err { color: #e08a8a; }
+
+/* панель лога */
+.log-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.log-bar .btn {
+  flex: 1;
+  padding: 6px 10px;
+  font-size: 12px;
+}

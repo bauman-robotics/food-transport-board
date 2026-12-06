@@ -366,6 +366,17 @@ class JogSettingsRequest(BaseModel):
     move_y: float
 
 
+class ActuatorRequest(BaseModel):
+    device: str = Field("actuator", pattern="^(actuator|conveyor)$")
+    action: str = Field("stop", pattern="^(forward|back|stop)$")
+    speed: float = Field(0.0, ge=0.0, le=1.0)
+
+
+class EnRequest(BaseModel):
+    device: str = Field("actuator", pattern="^(actuator|conveyor)$")
+    enabled: bool
+
+
 class MoveXYRequest(BaseModel):
     dx: float
     dy: float
@@ -624,6 +635,58 @@ def jog(req: JogRequest) -> dict:
         "script": script,
         "position": {"x": new_pos[0], "y": new_pos[1], "z": new_pos[2]},
     }
+
+
+@app.post("/api/actuator")
+def actuator(req: ActuatorRequest) -> dict:
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(
+            409, info.get("state_message") or f"Klipper: {info.get('state')}"
+        )
+    speed = float(req.speed)
+    prefix = "conveyor" if req.device == "conveyor" else "z"
+    if req.action != "stop" and speed > 0.0:
+        # включаем мост
+        send_gcode(f"SET_PIN PIN={prefix}_en VALUE=1", 5.0)
+    if req.action == "stop" or speed <= 0.0:
+        # brake: обе половины моста включены (R_PWM=1, L_PWM=1) — привод
+        # тормозит сразу, без выбега по инерции (coast был при pwm=0)
+        scripts = [
+            f"SET_PIN PIN={prefix}_dir VALUE=1",
+            f"SET_PIN PIN={prefix}_pwm VALUE=1",
+        ]
+    elif req.action == "forward":
+        scripts = [
+            f"SET_PIN PIN={prefix}_dir VALUE=0",
+            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+        ]
+    else:
+        scripts = [
+            f"SET_PIN PIN={prefix}_dir VALUE=1",
+            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+        ]
+    for script in scripts:
+        send_gcode(script, 5.0)
+    return {
+        "result": "ok",
+        "device": req.device,
+        "action": req.action,
+        "speed": 0.0 if req.action == "stop" or speed <= 0.0 else speed,
+        "scripts": scripts,
+    }
+
+
+@app.post("/api/en")
+def set_en(req: EnRequest) -> dict:
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(409, info.get("state_message") or f"Klipper: {info.get('state')}")
+    prefix = "conveyor" if req.device == "conveyor" else "z"
+    value = 1 if req.enabled else 0
+    script = f"SET_PIN PIN={prefix}_en VALUE={value}"
+    send_gcode(script, 5.0)
+    return {"result": "ok", "device": req.device, "enabled": req.enabled, "script": script}
 
 
 @app.post("/api/move_xy")
