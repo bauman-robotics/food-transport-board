@@ -43,6 +43,32 @@ stop_pid "пульт"     "$RUN/jog.pid"
 stop_pid "Moonraker" "$RUN/moonraker.pid"
 stop_pid "klippy"    "$RUN/klippy.pid"
 
+# --- добить всё, что осталось на портах пульта (не супервизор 8096) --------
+kill_port() {
+  local port="$1" pids pid args
+  if command -v fuser >/dev/null 2>&1; then
+    pids="$(fuser "${port}/tcp" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true)"
+  else
+    pids="$(ss -ltnp "sport = :${port}" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 || true)"
+  fi
+  for pid in $pids; do
+    [ "$pid" = "$$" ] && continue
+    args="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+    case "$args" in *supervisor*) continue ;; esac
+    say "  порт $port занят (pid $pid) — останавливаю: ${args:0:80}"
+    kill -TERM "$pid" 2>/dev/null || true
+    for _ in $(seq 1 25); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      say "  pid $pid не завершился по TERM — KILL"
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
+}
+for port in 8081 7125; do kill_port "$port"; done
+
 # --- подсказки про процессы, запущенные не скриптом ------------------------
 if [ "$QUIET" = 0 ]; then
   if curl -sf --max-time 1 http://127.0.0.1:7125/server/info >/dev/null 2>&1; then
