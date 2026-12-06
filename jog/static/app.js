@@ -4,6 +4,7 @@ const state = {
   step: Number(localStorage.getItem("jog.step") || 5),
   speed: Number(localStorage.getItem("jog.speed") || 5),
   busy: false,
+  restartPending: false,
   last: null,
   cfgLoaded: false,
   restarting: false,
@@ -125,7 +126,10 @@ function render(s) {
   $("homeXY").disabled = !ready || state.busy;
   $("stop").disabled = s.state === "offline";
 
-  if (!ready && s.state === "shutdown") {
+  if (state.restartPending) {
+    state.restartPending = false;
+    log("Стек перезапущен — пульт на связи, можно работать.");
+  } else if (!ready && s.state === "shutdown") {
     log("Klipper в shutdown: нажми «Перезапуск прошивки», затем «Разрешить движение».", true);
   } else if (ready && !hold) {
     log("Удержание снято — моторы свободны. Для движения нажми «Взять ток».");
@@ -655,7 +659,7 @@ window.addEventListener("resize", fitScreen);
 const _restartAt = Number(sessionStorage.getItem("stackRestartAt") || "0");
 if (_restartAt && Date.now() - _restartAt < 120000) {
   sessionStorage.removeItem("stackRestartAt");
-  window.addEventListener("load", () => log("Стек перезапущен — пульт на связи, можно работать."));
+  state.restartPending = true;
 }
 
 bind();
