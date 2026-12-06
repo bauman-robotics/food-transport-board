@@ -25,6 +25,7 @@
   </div>
 
   <div id="tab-pult">
+  <div class="col">
   <section class="card pos-card">
     <div class="pos-values">
       <div class="pos-block">
@@ -45,7 +46,6 @@
       <span class="homed">homed <b id="homed">—</b></span>
     </div>
   </section>
-
   <section class="card">
     <div class="row">
       <span class="label">Шаг</span>
@@ -74,7 +74,6 @@
       <span class="speed-val"><b id="speedVal">5</b> мм/с</span>
     </div>
   </section>
-
   <section class="card">
     <div class="custom-grid">
       <div class="custom-row">
@@ -93,7 +92,6 @@
     </div>
     <div class="actions-note">минус — в обратную сторону; скорость из слайдера</div>
   </section>
-
   <section class="card actions">
     <button id="enable" class="btn green" data-tip="SET_KINEMATIC_POSITION 100/100/100: разрешить движение без концевиков (стенд)">Разрешить движение</button>
     <div class="actions-row">
@@ -109,7 +107,6 @@
     <button id="restartStack" class="btn" data-tip="Запустить scripts/3_pult_stop.sh и scripts/2_pult_start.sh (пульт пропадёт на 5–15 с)">Перезапуск стека (3 + 2)</button>
     <div class="actions-note">остановит klippy/Moonraker/пульт и поднимет заново; 5–15 с</div>
   </section>
-
   <section class="card endstop-card">
     <div class="row">
       <span class="label">Концевики</span>
@@ -118,7 +115,8 @@
       <span id="yMin" class="es">Y− —</span>
     </div>
   </section>
-
+  </div>
+  <div class="col">
   <section class="card hold-card">
     <div class="hold-head">
       <span class="label">Удержание</span>
@@ -130,7 +128,6 @@
     </div>
     <div class="hold-note">M18 снимает ток со всех моторов.</div>
   </section>
-
   <section class="card actuator-card">
     <div class="hold-head">
       <span class="label">Линейный привод</span>
@@ -148,7 +145,6 @@
       <span class="speed-val"><b id="actSpeedVal">60</b> %</span>
     </div>
   </section>
-
   <section class="card actuator-card">
     <div class="hold-head">
       <span class="label">Движение конвеера</span>
@@ -170,7 +166,6 @@
       <span class="speed-val"><b id="convSpeedVal">60</b> %</span>
     </div>
   </section>
-
   <div class="log-bar">
     <button id="logClear" class="btn" data-tip="Очистить лог">Стоп лог</button>
     <button id="logCopy" class="btn" data-tip="Скопировать лог в буфер обмена">Копировать</button>
@@ -178,68 +173,6 @@
   <div id="log" class="log"></div>
   </div>
 
-  <div id="tab-cfg" hidden>
-    <section class="card">
-      <div class="cfg-head">
-        <span class="label">Конфиг</span>
-        <span id="cfgPath" class="cfg-path">config/endstops.yaml</span>
-      </div>
-      <div class="cfg-row">
-        <span class="label">X max</span>
-        <input id="xMax" type="number" min="1" max="1000" step="1" class="num" data-tip="position_max для [stepper_x], мм — софт-лимит по X">
-        <span class="cfg-path">мм, position_max [stepper_x]</span>
-      </div>
-      <div class="cfg-row">
-        <span class="label">Y max</span>
-        <input id="yMax" type="number" min="1" max="1000" step="1" class="num" data-tip="position_max для [stepper_y], мм — софт-лимит по Y">
-        <span class="cfg-path">мм, position_max [stepper_y]</span>
-      </div>
-      <div id="polList" class="pol-list"></div>
-      <div class="cfg-actions">
-        <button id="cfgSave" class="btn green" data-tip="Записать полярность и лимиты в config/endstops.yaml (старый — .bak)">Сохранить в конфиг</button>
-        <button id="cfgReload" class="btn" data-tip="Перечитать config/endstops.yaml; несохранённые изменения отменятся">Перечитать</button>
-        <button id="cfgApply" class="btn" data-tip="Пересобрать endstops.cfg и обновить endstop_pin/position_max в printer.cfg">Применить к Klipper</button>
-      </div>
-      <div id="cfgMsg" class="log">…</div>
-    </section>
   </div>
 
-  <div id="tab-set" hidden>
-    <section class="card">
-      <div class="cfg-head">
-        <span class="label">Настройка</span>
-        <span class="cfg-path">концевики</span>
-      </div>
-      <div class="cfg-actions">
-        <button id="readEndstops" class="btn green" data-tip="QUERY_ENDSTOPS + состояние X+: снимок на сейчас">Прочитать состояние концевиков</button>
-        <button id="findXplus" class="btn" data-tip="G28 X, затем шаг 2 мм до срабатывания X+; покажет позицию X+">Найти X+</button>
-      </div>
-      <div id="esResult" class="pol-list"></div>
-      <div id="esRaw" class="log">—</div>
-      <div id="findResult" class="log">—</div>
-    </section>
-
-    <section class="card">
-      <div class="cfg-head">
-        <span class="label">Значения перемещения</span>
-        <span class="cfg-path">config/jog.yaml</span>
-      </div>
-      <div class="cfg-row">
-        <span class="label">X</span>
-        <input id="setMoveX" type="number" step="0.5" class="num" placeholder="мм">
-        <span class="label">Y</span>
-        <input id="setMoveY" type="number" step="0.5" class="num" placeholder="мм">
-      </div>
-      <div class="cfg-actions">
-        <button id="saveMove" class="btn green" data-tip="Записать значения в config/jog.yaml (старый — .bak)">Сохранить в конфиг файл</button>
-        <button id="loadMove" class="btn" data-tip="Перечитать config/jog.yaml">Загрузить</button>
-      </div>
-      <div id="moveMsg" class="log">—</div>
-    </section>
-  </div>
-</main>
-</div>
-
-<script src="/static/app.js"></script>
-</body>
-</html>
+  <div id="tab-cfg"

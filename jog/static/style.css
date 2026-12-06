@@ -696,3 +696,25 @@ html { overflow: hidden; }
   padding: 6px 10px;
   font-size: 12px;
 }
+
+/* страница должна умещаться: строки сетки — авто, а не фиксированные 5 */
+#tab-pult {
+  grid-template-rows: none;
+  grid-auto-flow: column;
+}
+#app main {
+  overflow-y: auto;
+}
+
+/* две независимые колонки карточек */
+#tab-pult {
+  grid-auto-flow: row;
+  grid-template-rows: none;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
