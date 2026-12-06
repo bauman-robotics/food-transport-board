@@ -5,6 +5,7 @@ const state = {
   speed: Number(localStorage.getItem("jog.speed") || 5),
   busy: false,
   restartPending: false,
+  warnedShutdown: false,
   last: null,
   cfgLoaded: false,
   lastLog: "",
@@ -142,11 +143,10 @@ function render(s) {
     state.restartPending = false;
     log("Стек перезапущен — пульт на связи, можно работать.");
   } else if (!ready && s.state === "shutdown") {
-    log("Klipper в shutdown: нажми «Перезапуск прошивки», затем «Разрешить движение».", true);
-  } else if (ready && !hold) {
-    log("Удержание снято — моторы свободны. Для движения нажми «Взять ток».");
-  } else if (!s.homed && ready) {
-    log("Оси не хоумлены. Для стенда нажми «Разрешить движение».");
+    if (!state.warnedShutdown) {
+      state.warnedShutdown = true;
+      log("Klipper в shutdown: нажми «Перезапуск прошивки», затем «Разрешить движение».", true);
+    }
   }
 }
 
