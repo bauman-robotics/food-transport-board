@@ -27,8 +27,13 @@ async function api(path, opts = {}) {
 
 function log(msg, isErr = false) {
   const el = $("log");
-  el.textContent = msg;
-  el.classList.toggle("err", !!isErr);
+  if (!el) return;
+  const line = document.createElement("div");
+  line.className = "log-line" + (isErr ? " err" : "");
+  line.textContent = msg;
+  el.appendChild(line);
+  while (el.children.length > 60) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
 }
 
 function fmt(n) { return Number(n).toFixed(1); }

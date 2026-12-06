@@ -656,3 +656,30 @@ html { overflow: hidden; }
 
 .custom-actions { margin-top: 8px; }
 .custom-actions .btn { width: 100%; }
+
+/* тест линейного привода */
+.act-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.act-row .btn { flex: 1; }
+
+/* две секции приводов — 5 строк в правой колонке */
+#tab-pult { grid-template-rows: repeat(5, auto); }
+
+/* лог: несколько строк с прокруткой */
+.log {
+  max-height: 130px;
+  overflow-y: auto;
+  white-space: normal;
+}
+
+.log-line {
+  padding: 1px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.log-line:last-child { border-bottom: none; }
+.log-line.err { color: #e08a8a; }
