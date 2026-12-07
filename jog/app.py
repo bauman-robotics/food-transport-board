@@ -304,6 +304,43 @@ def _load_actuators() -> dict:
     return out
 
 
+def _load_speeds() -> dict:
+    """Скорости по умолчанию, % (0..100); по умолчанию 60 %."""
+    try:
+        raw = yaml.safe_load(ACT_YAML.read_text()) or {}
+    except (FileNotFoundError, yaml.YAMLError):
+        raw = {}
+    out = {}
+    for device, key in (("linear", "speed_linear"), ("conveyor", "speed_conveyor")):
+        try:
+            val = int(raw.get(key, 60))
+        except (TypeError, ValueError):
+            val = 60
+        out[device] = min(100, max(0, val))
+    return out
+
+
+def _write_actuators(drivers: dict, speeds: dict) -> None:
+    text = (
+        "# Драйверы приводов стенда.\n"
+        "#\n"
+        "#   bts7960    — R_PWM / L_PWM / R_EN+L_EN  (z_pwm, z_dir, z_en)\n"
+        "#   vnh3asp30  — PWM / INA / INB            (z_pwm, z_dir, z_inb)\n"
+        "#\n"
+        "# speed_* — скорость по умолчанию, % (подставляется в пульте).\n"
+        "#\n"
+        "# Меняется в пульте: «Конфиг» → «Драйверы приводов» и\n"
+        "# «Настройка» → «Скорости приводов по умолчанию».\n"
+        f"linear: {drivers['linear']}\n"
+        f"conveyor: {drivers['conveyor']}\n"
+        f"speed_linear: {speeds['linear']}\n"
+        f"speed_conveyor: {speeds['conveyor']}\n"
+    )
+    if ACT_YAML.exists():
+        shutil.copy2(ACT_YAML, ACT_YAML.with_name(ACT_YAML.name + ".bak"))
+    ACT_YAML.write_text(text)
+
+
 def _gen_actuators_cfg(cfg: dict) -> str:
     out = ["# Сгенерировано из config/actuators.yaml — правь YAML в пульте.", ""]
     for device, pins in ACT_PINS.items():
@@ -430,8 +467,10 @@ class ActuatorRequest(BaseModel):
 
 
 class ActuatorsRequest(BaseModel):
-    linear: str = Field("bts7960", pattern="^(bts7960|vnh3asp30)$")
-    conveyor: str = Field("bts7960", pattern="^(bts7960|vnh3asp30)$")
+    linear: str | None = Field(None, pattern="^(bts7960|vnh3asp30)$")
+    conveyor: str | None = Field(None, pattern="^(bts7960|vnh3asp30)$")
+    speed_linear: int | None = Field(None, ge=0, le=100)
+    speed_conveyor: int | None = Field(None, ge=0, le=100)
 
 
 class EnRequest(BaseModel):
@@ -991,9 +1030,12 @@ def apply_config() -> dict:
 @app.get("/api/actuators")
 def get_actuators() -> dict:
     cfg = _load_actuators()
+    speeds = _load_speeds()
     return {
         "linear": cfg["linear"],
         "conveyor": cfg["conveyor"],
+        "speed_linear": speeds["linear"],
+        "speed_conveyor": speeds["conveyor"],
         "drivers": list(DRIVERS),
         "pins": ACT_PINS,
         "path": str(ACT_YAML),
@@ -1003,21 +1045,25 @@ def get_actuators() -> dict:
 
 @app.put("/api/actuators")
 def put_actuators(req: ActuatorsRequest) -> dict:
-    text = (
-        "# Драйверы приводов стенда.\n"
-        "#\n"
-        "#   bts7960    — R_PWM / L_PWM / R_EN+L_EN  (z_pwm, z_dir, z_en)\n"
-        "#   vnh3asp30  — PWM / INA / INB            (z_pwm, z_dir, z_inb)\n"
-        "#\n"
-        "# Меняется в пульте: вкладка «Конфиг» → «Драйверы приводов»;\n"
-        "# после смены — «Применить» и «Перезапуск прошивки».\n"
-        f"linear: {req.linear}\n"
-        f"conveyor: {req.conveyor}\n"
-    )
-    if ACT_YAML.exists():
-        shutil.copy2(ACT_YAML, ACT_YAML.with_name(ACT_YAML.name + ".bak"))
-    ACT_YAML.write_text(text)
-    return {"result": "ok", "path": str(ACT_YAML), "linear": req.linear, "conveyor": req.conveyor}
+    drivers = _load_actuators()
+    speeds = _load_speeds()
+    if req.linear:
+        drivers["linear"] = req.linear
+    if req.conveyor:
+        drivers["conveyor"] = req.conveyor
+    if req.speed_linear is not None:
+        speeds["linear"] = int(req.speed_linear)
+    if req.speed_conveyor is not None:
+        speeds["conveyor"] = int(req.speed_conveyor)
+    _write_actuators(drivers, speeds)
+    return {
+        "result": "ok",
+        "path": str(ACT_YAML),
+        "linear": drivers["linear"],
+        "conveyor": drivers["conveyor"],
+        "speed_linear": speeds["linear"],
+        "speed_conveyor": speeds["conveyor"],
+    }
 
 
 @app.post("/api/actuators/apply")

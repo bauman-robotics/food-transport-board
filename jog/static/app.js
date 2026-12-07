@@ -10,6 +10,7 @@ const state = {
   cfgLoaded: false,
   lastLog: "",
   esTimer: null,
+  speedTouched: false,
   esBusy: false,
   restarting: false,
   entries: {},
@@ -239,6 +240,49 @@ async function saveMoveSettings() {
   }
 }
 
+async function loadSpeeds() {
+  try {
+    const d = await api("/api/actuators");
+    $("setSpeedLinear").value = d.speed_linear;
+    $("setSpeedConveyor").value = d.speed_conveyor;
+    setMsg("speedsMsg", `загружено: линейный ${d.speed_linear} %, конвейер ${d.speed_conveyor} %`, true);
+    applyDefaultSpeeds(d.speed_linear, d.speed_conveyor);
+  } catch (e) {
+    setMsg("speedsMsg", "не прочитано: " + e.message, false);
+  }
+}
+
+async function saveSpeeds() {
+  const linear = Number($("setSpeedLinear").value);
+  const conveyor = Number($("setSpeedConveyor").value);
+  if (!(linear >= 0 && linear <= 100) || !(conveyor >= 0 && conveyor <= 100)) {
+    setMsg("speedsMsg", "скорость должна быть 0…100 %", false);
+    return;
+  }
+  try {
+    const d = await api("/api/actuators", {
+      method: "PUT",
+      body: JSON.stringify({ speed_linear: linear, speed_conveyor: conveyor }),
+    });
+    setMsg("speedsMsg", `ОК, сохранено: линейный ${d.speed_linear} %, конвейер ${d.speed_conveyor} %`, true);
+    state.speedTouched = false;
+    applyDefaultSpeeds(d.speed_linear, d.speed_conveyor);
+  } catch (e) {
+    setMsg("speedsMsg", "Ошибка: " + e.message, false);
+  }
+}
+
+function applyDefaultSpeeds(linear, conveyor) {
+  if (linear !== undefined && !state.speedTouched) {
+    $("actSpeed").value = linear;
+    $("actSpeedVal").textContent = linear;
+  }
+  if (conveyor !== undefined && !state.speedTouched) {
+    $("convSpeed").value = conveyor;
+    $("convSpeedVal").textContent = conveyor;
+  }
+}
+
 function setMsg(id, text, ok = true) {
   const el = $(id);
   if (!el) return;
@@ -251,6 +295,11 @@ async function loadActuators() {
     const d = await api("/api/actuators");
     $("drvLinear").value = d.linear;
     $("drvConveyor").value = d.conveyor;
+    if (d.speed_linear !== undefined) {
+      $("setSpeedLinear").value = d.speed_linear;
+      $("setSpeedConveyor").value = d.speed_conveyor;
+      applyDefaultSpeeds(d.speed_linear, d.speed_conveyor);
+    }
   } catch (e) {
     setMsg("drvMsg", "не прочитан actuators.yaml: " + e.message, false);
   }
@@ -768,12 +817,14 @@ function bind() {
   $("actStop").addEventListener("click", () => actuator("stop"));
   $("actSpeed").addEventListener("input", (e) => {
     $("actSpeedVal").textContent = e.target.value;
+    state.speedTouched = true;
   });
   $("convForward").addEventListener("click", () => actuator("forward", "conveyor"));
   $("convBack").addEventListener("click", () => actuator("back", "conveyor"));
   $("convStop").addEventListener("click", () => actuator("stop", "conveyor"));
   $("convSpeed").addEventListener("input", (e) => {
     $("convSpeedVal").textContent = e.target.value;
+    state.speedTouched = true;
   });
   $("actEnOn").addEventListener("click", () => setEn("actuator", true));
   $("actEnOff").addEventListener("click", () => setEn("actuator", false));
@@ -784,6 +835,8 @@ function bind() {
   $("drvReload").addEventListener("click", loadActuators);
   $("drvLinear").addEventListener("change", renderDriverHints);
   $("drvConveyor").addEventListener("change", renderDriverHints);
+  $("saveSpeeds").addEventListener("click", saveSpeeds);
+  $("loadSpeeds").addEventListener("click", loadSpeeds);
   $("logClear").addEventListener("click", logClear);
   $("logCopy").addEventListener("click", logCopy);
   $("saveMove").addEventListener("click", saveMoveSettings);

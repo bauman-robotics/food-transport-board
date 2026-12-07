@@ -151,7 +151,7 @@
     </div>
     <div class="row">
       <span class="label">Скорость</span>
-      <input id="actSpeed" type="range" min="0" max="100" step="5" value="60" title="Скважность ШИМ, %">
+      <input id="actSpeed" type="range" min="0" max="100" step="1" value="60" title="Скважность ШИМ, %">
       <span class="speed-val"><b id="actSpeedVal">60</b> %</span>
     </div>
   </section>
@@ -173,7 +173,7 @@
     </div>
     <div class="row">
       <span class="label">Скорость</span>
-      <input id="convSpeed" type="range" min="0" max="100" step="5" value="60" title="Скважность ШИМ, %">
+      <input id="convSpeed" type="range" min="0" max="100" step="1" value="60" title="Скважность ШИМ, %">
       <span class="speed-val"><b id="convSpeedVal">60</b> %</span>
     </div>
   </section>
@@ -259,6 +259,28 @@
       <div id="esResult" class="pol-list"></div>
       <div id="esRaw" class="log">—</div>
       <div id="findResult" class="log">—</div>
+    </section>
+
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Скорости приводов по умолчанию</span>
+        <span class="cfg-path">config/actuators.yaml</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">Линейный привод</span>
+        <input id="setSpeedLinear" type="number" min="0" max="100" step="1" class="num" data-tip="Скорость по умолчанию, % — подставляется в ползунок на вкладке «Пульт»">
+        <span class="cfg-path">% (0…100)</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">Конвейер</span>
+        <input id="setSpeedConveyor" type="number" min="0" max="100" step="1" class="num" data-tip="Скорость по умолчанию, % — подставляется в ползунок на вкладке «Пульт»">
+        <span class="cfg-path">% (0…100)</span>
+      </div>
+      <div class="cfg-actions">
+        <button id="saveSpeeds" class="btn green" data-tip="Записать скорости в config/actuators.yaml (старый — .bak)">Сохранить в конфиг</button>
+        <button id="loadSpeeds" class="btn" data-tip="Перечитать скорости из config/actuators.yaml">Перечитать</button>
+      </div>
+      <div id="speedsMsg" class="log">—</div>
     </section>
 
     <section class="card">
