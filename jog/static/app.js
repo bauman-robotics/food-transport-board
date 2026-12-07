@@ -102,17 +102,33 @@ function render(s) {
   homed.textContent = s.homed || "—";
   homed.classList.toggle("warn", !s.homed);
 
+  const list = s.endstop_list || [];
+  const chipFor = (e) => {
+    const chip = document.createElement("span");
+    const on = ["TRIGGERED", "нажат"].includes(e.state);
+    chip.className = "es" + (on ? " on" : "");
+    chip.textContent = `${e.label} ${esText(e.state)}`;
+    if (e.note) chip.title = e.note;
+    return chip;
+  };
   const esBox = $("esList");
   if (esBox) {
-    const list = s.endstop_list || [];
-    esBox.replaceChildren(
-      ...list.map((e) => {
-        const chip = document.createElement("span");
-        const on = ["TRIGGERED", "нажат"].includes(e.state);
-        chip.className = "es" + (on ? " on" : "");
-        chip.textContent = `${e.label} ${esText(e.state)}`;
-        if (e.note) chip.title = e.note;
-        return chip;
+    esBox.replaceChildren(...list.filter((e) => !e.key.startsWith("z_")).map(chipFor));
+  }
+  const zBox = $("esZList");
+  if (zBox) {
+    zBox.replaceChildren(
+      ...list.filter((e) => e.key.startsWith("z_")).map((e) => {
+        const line = document.createElement("div");
+        line.className = "es-line";
+        line.appendChild(chipFor(e));
+        if (e.note) {
+          const note = document.createElement("span");
+          note.className = "es-note";
+          note.textContent = e.note;
+          line.appendChild(note);
+        }
+        return line;
       }),
     );
   }
@@ -798,13 +814,15 @@ async function restartFirmware() {
 }
 
 async function emergencyStop() {
-  if (!confirm("M112: аварийный стоп. После него нужен «Перезапуск прошивки». Продолжить?")) return;
+  // без подтверждения: стоп должен срабатывать мгновенно
   try {
     await api("/api/stop", { method: "POST" });
-    log("M112 отправлен. Нужен перезапуск прошивки.", true);
   } catch (e) {
-    log(e.message, true);
+    log("M112 не принят: " + e.message, true);
   }
+  // предупреждение — уже после остановки
+  log("M112: аварийный стоп выполнен. Станок стоит; для движения нужен «Перезапуск прошивки».", true);
+  alert("АВАРИЙНЫЙ СТОП (M112) выполнен.\n\nСтанок остановлен.\nЧтобы снова двигаться — «Перезапуск прошивки», затем «Разрешить движение».");
   refresh();
 }
 

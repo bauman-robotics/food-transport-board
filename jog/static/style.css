@@ -773,3 +773,24 @@ html { overflow: hidden; }
   flex: 1 1 auto;
   min-width: 120px;
 }
+
+/* Z-концевики — отдельными строками с подписью */
+.es-z-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.es-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.es-line .es { min-width: 108px; }
+
+.es-note {
+  color: #8a8784;
+  font-size: 13px;
+}
