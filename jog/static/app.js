@@ -803,8 +803,13 @@ async function restartFirmware() {
   setBusy(true);
   log("Перезапуск прошивки…");
   try {
-    await api("/api/restart", { method: "POST" });
-    log("Прошивка перезапущена. Нажми «Разрешить движение».");
+    const r = await api("/api/restart", { method: "POST" });
+    const extra = (r.restored && r.restored.length) ? " · " + r.restored.join(", ") : "";
+    if (r.state === "ready") {
+      log(`Прошивка перезапущена, Klipper готов${extra}.`);
+    } else {
+      log(`Перезапуск отправлен, но Klipper: ${r.state}. Проверь logs/klippy.log.`, true);
+    }
   } catch (e) {
     log(e.message, true);
   } finally {

@@ -70,6 +70,33 @@ def send_gcode(script: str, timeout: float = 120.0) -> dict:
     return moon(path, "POST", timeout)
 
 
+def _wait_ready(timeout: float = 25.0) -> str:
+    """Ждать, пока Klipper станет ready; вернуть последнее состояние."""
+    state = "offline"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            state = moon("/printer/info", timeout=5.0)["result"].get("state", "unknown")
+        except HTTPException:
+            state = "offline"
+        if state == "ready":
+            return state
+        time.sleep(0.4)
+    return state
+
+
+def _friendly_gcode_error(exc: HTTPException) -> HTTPException:
+    """«Must home axis first» -> подсказка про кнопку «Разрешить движение»."""
+    detail = str(exc.detail or "")
+    if "Must home" in detail or "must home" in detail.lower():
+        return HTTPException(
+            409,
+            "Оси не хоумлены. Нажми «Разрешить движение» (стенд) "
+            "или «Домой X/Y», затем повтори.",
+        )
+    return exc
+
+
 def current_position() -> list[float]:
     res = moon("/printer/objects/query?toolhead=position")
     return res["result"]["status"]["toolhead"]["position"]
@@ -123,6 +150,9 @@ def _buttons_state(names: list[str]) -> dict[str, str]:
 
 
 _endstop_cache: dict = {"states": {}, "t": 0.0}
+# пока идёт FIRMWARE_RESTART, опрос концевиков запрещён: QUERY_ENDSTOPS в этот
+# момент роняет klippy («Internal Error ... query_endstop -> NoneType.send»)
+_klippy_restarting = threading.Event()
 
 
 def _endstop_poller() -> None:
@@ -132,7 +162,14 @@ def _endstop_poller() -> None:
     поэтому держим опрос в отдельном потоке, а API отдаёт последний снимок.
     """
     while True:
+        if _klippy_restarting.is_set():
+            time.sleep(0.2)
+            continue
         try:
+            info = moon("/printer/info", timeout=3.0)["result"]
+            if info.get("state") != "ready":
+                time.sleep(1.0)
+                continue
             states = moon("/printer/query_endstops/status", timeout=5.0)["result"]
             if isinstance(states, dict) and states:
                 _endstop_cache["states"] = {
@@ -843,7 +880,10 @@ def jog(req: JogRequest) -> dict:
     feed = max(1.0, req.speed * 60.0)
     script = f"G1 {axis}{target:.3f} F{feed:.0f}"
     timeout = min(180.0, max(15.0, abs(req.distance) / max(req.speed, 0.1) + 10.0))
-    send_gcode(script, timeout)
+    try:
+        send_gcode(script, timeout)
+    except HTTPException as exc:
+        raise _friendly_gcode_error(exc)
     new_pos = current_position()
     return {
         "result": "ok",
@@ -975,7 +1015,10 @@ def move_xy(req: MoveXYRequest) -> dict:
     script = f"G1 X{tx:.3f} Y{ty:.3f} F{feed:.0f}"
     dist = math.hypot(req.dx, req.dy)
     timeout = min(180.0, max(15.0, dist / max(req.speed, 0.1) + 10.0))
-    send_gcode(script, timeout)
+    try:
+        send_gcode(script, timeout)
+    except HTTPException as exc:
+        raise _friendly_gcode_error(exc)
     new_pos = current_position()
     return {
         "result": "ok",
@@ -1009,8 +1052,56 @@ def hold(req: HoldRequest) -> dict:
 
 @app.post("/api/restart")
 def restart() -> dict:
-    moon("/printer/firmware_restart", "POST", 15.0)
-    return {"result": "ok"}
+    # запоминаем, где стояли и был ли ток, чтобы вернуть стенд в работу
+    try:
+        pos = current_position()
+    except HTTPException:
+        pos = [0.0, 0.0, 0.0]
+    try:
+        steppers = moon(
+            "/printer/objects/query?stepper_enable=steppers"
+        )["result"]["status"].get("stepper_enable", {}).get("steppers", {})
+        was_held = any(steppers.values()) if steppers else False
+    except HTTPException:
+        was_held = False
+
+    _klippy_restarting.set()
+    try:
+        moon("/printer/firmware_restart", "POST", 15.0)
+        state = _wait_ready(25.0)
+    finally:
+        _klippy_restarting.clear()
+
+    restored = []
+    if state == "ready":
+        # после FIRMWARE_RESTART Klipper «не хоумлен»: G1 отклоняется.
+        # На стенде возвращаем прежнюю позицию (как кнопка «Разрешить движение»).
+        script = (
+            f"SET_KINEMATIC_POSITION X={pos[0]:.3f} Y={pos[1]:.3f} Z={pos[2]:.3f}"
+        )
+        try:
+            send_gcode(script, 10.0)
+            restored.append("движение разрешено")
+        except HTTPException:
+            pass
+        if was_held:
+            try:
+                send_gcode(
+                    "\n".join(
+                        f"SET_STEPPER_ENABLE STEPPER=stepper_{axis} ENABLE=1"
+                        for axis in ("x", "y", "z")
+                    ),
+                    10.0,
+                )
+                restored.append("ток подан")
+            except HTTPException:
+                pass
+    return {
+        "result": "ok",
+        "state": state,
+        "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
+        "restored": restored,
+    }
 
 
 @app.post("/api/stop")
@@ -1187,11 +1278,14 @@ def apply_actuators() -> dict:
     ACT_CFG.write_text(text)
 
     restart = "skip"
+    _klippy_restarting.set()
     try:
         moon("/printer/firmware_restart", method="POST", timeout=15)
         restart = "ok"
     except HTTPException as exc:
         restart = f"ошибка: {exc.detail}"
+    finally:
+        _klippy_restarting.clear()
 
     # ждём, пока Klipper снова станет ready, чтобы вернуть честный результат
     state = "offline"
