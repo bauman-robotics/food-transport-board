@@ -35,6 +35,7 @@ tests/          pytest
 | [docs/State.md](docs/State.md) | актуальное состояние стенда: пины, лимиты, что проверено |
 | [docs/Changelog.md](docs/Changelog.md) | журнал доработок |
 | [scripts/README.md](scripts/README.md) | скрипты и памятка по перезапускам |
+| [supervisor/README.md](supervisor/README.md) | супервизор порта (8096): аренда serial, API, тесты |
 
 ## Быстрый старт
 

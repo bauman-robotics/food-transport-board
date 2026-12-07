@@ -10,7 +10,7 @@
 ~ /projects/35_Dsh_Chipscale/food-transport-board   ← корень проекта (git)
   app/        HMI цикла, FastAPI :8080
   jog/        пульт наладки, FastAPI :8081  ← основная работа идёт здесь
-  supervisor/ аренда serial, :8096
+  supervisor/ аренда serial, :8096 (в стеке Klipper не участвует, см. supervisor/README.md)
   config/     printer.cfg, endstops.yaml, actuators.yaml (+ .cfg генерируются)
   scripts/    0…5 + run.sh, README с памяткой по перезапускам
   docs/       State.md, Changelog.md, Список_компонентов/, Kicad/, скриншоты
@@ -50,6 +50,16 @@ cd ~/projects/35_Dsh_Chipscale/food-transport-board
 - «Перезапуск прошивки» после `ready` сам возвращает движение
   (`SET_KINEMATIC_POSITION`) и ток (`SET_STEPPER_ENABLE`).
 - `/api/status` ~0.25 с (был ~1 с), есть `/api/timing` для замеров.
+
+### Супервизор (8096)
+
+Отдельный сервис аренды serial: `POST /api/uart/lease` → `write` → `pull` →
+`release`, плюс `ping/status/ports/log/shutdown`. **В стеке Klipper не
+участвует** — порт держит klippy, поэтому при живом стеке аренда вернёт 409.
+Нужен только для ручного доступа к UART при остановленном klippy.
+
+- запуск/остановка: `./scripts/1_supervisor_start.sh` / `0_supervisor_stop.sh`;
+- полное описание API и тесты: [`supervisor/README.md`](../supervisor/README.md).
 
 ## 4. Железо (проверено на стенде)
 
