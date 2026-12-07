@@ -7,14 +7,14 @@
 
 | Документ | Зачем |
 |---|---|
-| [docs/HANDOVER.md](docs/HANDOVER.md) | **главная памятка**: где что лежит, как запускать, грабли, открытые вопросы |
-| [supervisor/README.md](supervisor/README.md) | супервизор порта (8096): аренда serial, API. В стеке Klipper **не участвует** — порт держит klippy, при живом стеке `lease` вернёт 409 |
-| [README.md](README.md) | обзор проекта, структура, быстрый старт |
-| [docs/State.md](docs/State.md) | актуальное железо: пины, лимиты, что проверено |
-| [docs/Changelog.md](docs/Changelog.md) | что и зачем менялось |
-| [scripts/README.md](scripts/README.md) | скрипты и памятка «какой перезапуск выбрать» |
-| [docs/Список_компонентов/README.md](docs/Список_компонентов/README.md) | спецификация стенда; [Vref_A4988.md](docs/Список_компонентов/02_Stepper_Drivers/Vref_A4988.md) — таблица токов |
-| [docs/Kicad/REVIEW.md](docs/Kicad/REVIEW.md) | ревью схемы переходной платы |
+| [docs/HANDOVER.md](HANDOVER.md) | **главная памятка**: где что лежит, как запускать, грабли, открытые вопросы |
+| [supervisor/README.md](../supervisor/README.md) | супервизор порта (8096): аренда serial, API. В стеке Klipper **не участвует** — порт держит klippy, при живом стеке `lease` вернёт 409 |
+| [README.md](../README.md) | обзор проекта, структура, быстрый старт |
+| [docs/State.md](State.md) | актуальное железо: пины, лимиты, что проверено |
+| [docs/Changelog.md](Changelog.md) | что и зачем менялось |
+| [scripts/README.md](../scripts/README.md) | скрипты и памятка «какой перезапуск выбрать» |
+| [docs/Список_компонентов/README.md](Список_компонентов/README.md) | спецификация стенда; [Vref_A4988.md](Список_компонентов/02_Stepper_Drivers/Vref_A4988.md) — таблица токов |
+| [docs/Kicad/REVIEW.md](Kicad/REVIEW.md) | ревью схемы переходной платы |
 
 ## Минимум, чтобы не сломать
 
