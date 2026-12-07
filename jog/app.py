@@ -737,10 +737,15 @@ def actuator(req: ActuatorRequest) -> dict:
             send_gcode(en_on, 5.0)
             scripts.append(en_on)
         if is_stop:
-            # brake: обе половины моста включены (R_PWM=1, L_PWM=1)
+            # brake: обе половины моста в 1. Но если сначала поднять DIR при
+            # работающем ШИМ, на время между двумя SET_PIN мост оказывается в
+            # «реверсе» — привод дёргается назад. Поэтому сначала гасим EN
+            # (мост выключен), выставляем brake-уровни и снова включаем EN.
             scripts += [
+                f"SET_PIN PIN={prefix}_en VALUE=0",
                 f"SET_PIN PIN={prefix}_dir VALUE=1",
                 f"SET_PIN PIN={prefix}_pwm VALUE=1",
+                f"SET_PIN PIN={prefix}_en VALUE=1",
             ]
         elif req.action == "forward":
             scripts += [
