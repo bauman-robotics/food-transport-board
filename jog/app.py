@@ -748,9 +748,13 @@ def actuator(req: ActuatorRequest) -> dict:
                 f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
             ]
         else:
+            # Назад: L_PWM (DIR) держим в 1, а R_PWM (STEP) — ШИМ.
+            # У BTS7960 «оба входа в 1» = тормоз, поэтому едет только та часть
+            # периода, где R_PWM = 0, то есть скважность нужно инвертировать:
+            # duty = 1 - speed  ->  среднее напряжение = speed.
             scripts += [
                 f"SET_PIN PIN={prefix}_dir VALUE=1",
-                f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+                f"SET_PIN PIN={prefix}_pwm VALUE={1.0 - speed:.3f}",
             ]
 
     for script in scripts:
