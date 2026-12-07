@@ -9,6 +9,8 @@ const state = {
   last: null,
   cfgLoaded: false,
   lastLog: "",
+  esTimer: null,
+  esBusy: false,
   restarting: false,
   entries: {},
 };
@@ -502,6 +504,7 @@ function showTab(name) {
   $("tab-cfg").hidden = name !== "cfg";
   $("tab-set").hidden = name !== "set";
   if (name === "cfg" && !state.cfgLoaded) loadConfig();
+  if (name !== "set") stopEsLive();
 }
 
 function renderPolarity() {
@@ -620,14 +623,16 @@ async function restartStack() {
   }
 }
 
-async function readEndstops() {
+async function readEndstops(quiet = false) {
+  if (state.esBusy) return;
+  state.esBusy = true;
   const box = $("esResult");
   const raw = $("esRaw");
-  box.innerHTML = "";
   raw.className = "log";
-  raw.textContent = "Читаю…";
+  if (!quiet) raw.textContent = "Читаю…";
   try {
     const r = await api("/api/endstops");
+    const frag = document.createDocumentFragment();
     (r.entries || []).forEach((entry) => {
       const row = document.createElement("div");
       row.className = "pol-row";
@@ -653,14 +658,39 @@ async function readEndstops() {
       kind.textContent = entry.kind === "button" ? "кнопка" : "stepper";
       row.appendChild(kind);
 
-      box.appendChild(row);
+      frag.appendChild(row);
     });
+    box.replaceChildren(frag);
     raw.textContent = r.raw || "—";
     raw.classList.toggle("err", !r.ok);
   } catch (e) {
     raw.textContent = e.message;
     raw.classList.add("err");
+  } finally {
+    state.esBusy = false;
   }
+}
+
+function esLiveBadge(on) {
+  const b = $("esLiveBadge");
+  if (!b) return;
+  b.textContent = on ? "цикл вкл" : "цикл выкл";
+  b.className = "badge" + (on ? " ready" : "");
+}
+
+function startEsLive() {
+  if (state.esTimer) return;
+  state.esTimer = setInterval(() => readEndstops(true), 500);
+  esLiveBadge(true);
+  readEndstops(true);
+}
+
+function stopEsLive() {
+  if (state.esTimer) {
+    clearInterval(state.esTimer);
+    state.esTimer = null;
+  }
+  esLiveBadge(false);
 }
 
 async function findXplus() {
@@ -774,6 +804,8 @@ function bind() {
   $("cfgApply").addEventListener("click", applyConfig);
   $("readEndstops").addEventListener("click", readEndstops);
   $("findXplus").addEventListener("click", findXplus);
+  $("esLiveOn").addEventListener("click", startEsLive);
+  $("esLiveOff").addEventListener("click", stopEsLive);
 
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;

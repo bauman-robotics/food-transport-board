@@ -251,6 +251,11 @@
         <button id="readEndstops" class="btn green" data-tip="QUERY_ENDSTOPS + состояние X+: снимок на сейчас">Прочитать состояние концевиков</button>
         <button id="findXplus" class="btn" data-tip="G28 X, затем шаг 2 мм до срабатывания X+; покажет позицию X+">Найти X+</button>
       </div>
+      <div class="cfg-actions">
+        <button id="esLiveOn" class="btn green" data-tip="Обновлять состояние концевиков каждые 0.5 с">Читать в цикле</button>
+        <button id="esLiveOff" class="btn red" data-tip="Остановить циклическое чтение">Стоп цикла</button>
+        <span id="esLiveBadge" class="badge">цикл выкл</span>
+      </div>
       <div id="esResult" class="pol-list"></div>
       <div id="esRaw" class="log">—</div>
       <div id="findResult" class="log">—</div>
