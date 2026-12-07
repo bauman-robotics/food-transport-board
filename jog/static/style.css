@@ -752,3 +752,7 @@ html { overflow: hidden; }
   min-width: 240px;
 }
 .sel:focus { outline: 1px solid #629924; }
+
+/* сообщение об успехе/ошибке в конфиге */
+#drvMsg.ok { color: #9ccf62; }
+#drvMsg:not(.ok) { color: #e08a8a; }

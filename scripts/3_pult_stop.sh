@@ -43,6 +43,27 @@ stop_pid "пульт"     "$RUN/jog.pid"
 stop_pid "Moonraker" "$RUN/moonraker.pid"
 stop_pid "klippy"    "$RUN/klippy.pid"
 
+# --- осиротевшие процессы стека (запущены не скриптом) ---------------------
+kill_pattern() {
+  local pat="$1" pids pid
+  pids="$(pgrep -f "$pat" 2>/dev/null || true)"
+  for pid in $pids; do
+    [ "$pid" = "$$" ] && continue
+    say "  осиротевший процесс ($pat, pid $pid) — останавливаю"
+    kill -TERM "$pid" 2>/dev/null || true
+    for _ in $(seq 1 25); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      say "  pid $pid не завершился по TERM — KILL"
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
+}
+kill_pattern "klippy/klippy.py"
+kill_pattern "moonraker/moonraker/moonraker.py"
+
 # --- добить всё, что осталось на портах пульта (не супервизор 8096) --------
 kill_port() {
   local port="$1" pids pid args

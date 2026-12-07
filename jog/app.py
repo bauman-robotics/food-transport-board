@@ -1024,12 +1024,26 @@ def apply_actuators() -> dict:
         restart = "ok"
     except HTTPException as exc:
         restart = f"ошибка: {exc.detail}"
+
+    # ждём, пока Klipper снова станет ready, чтобы вернуть честный результат
+    state = "offline"
+    deadline = time.time() + 25.0
+    while time.time() < deadline:
+        try:
+            state = moon("/printer/info", timeout=5)["result"].get("state", "unknown")
+        except HTTPException:
+            state = "offline"
+        if state == "ready":
+            break
+        time.sleep(0.5)
+
     return {
         "result": "ok",
         "linear": cfg["linear"],
         "conveyor": cfg["conveyor"],
         "path": str(ACT_CFG),
         "firmware_restart": restart,
+        "state": state,
         "text": text,
     }
 

@@ -237,13 +237,20 @@ async function saveMoveSettings() {
   }
 }
 
+function setMsg(id, text, ok = true) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("ok", !!ok);
+}
+
 async function loadActuators() {
   try {
     const d = await api("/api/actuators");
     $("drvLinear").value = d.linear;
     $("drvConveyor").value = d.conveyor;
   } catch (e) {
-    $("drvMsg").textContent = "не прочитан actuators.yaml: " + e.message;
+    setMsg("drvMsg", "не прочитан actuators.yaml: " + e.message, false);
   }
 }
 
@@ -253,11 +260,12 @@ async function saveActuators() {
       method: "PUT",
       body: JSON.stringify({ linear: $("drvLinear").value, conveyor: $("drvConveyor").value }),
     });
-    renderDriverHints();
-    $("drvMsg").textContent =
-      `Сохранено: линейный ${d.linear}, конвейер ${d.conveyor}. ` +
-      "Теперь «Применить к Klipper» (пересоберёт actuators.cfg и перезапустит прошивку). " +
-      $("drvMsg").textContent;
+    setMsg(
+      "drvMsg",
+      `ОК, сохранено: линейный — ${d.linear}, конвейер — ${d.conveyor}. ` +
+        "Дальше «Применить к Klipper»: пересоберёт actuators.cfg и перезапустит прошивку.",
+      true,
+    );
   } catch (e) {
     $("drvMsg").textContent = e.message;
   }
@@ -266,14 +274,20 @@ async function saveActuators() {
 async function applyActuators() {
   const btn = $("drvApply");
   btn.disabled = true;
-  $("drvMsg").textContent = "пересобираю actuators.cfg…";
+  setMsg("drvMsg", "Применяю: пересобираю actuators.cfg и перезапускаю прошивку…", true);
   try {
     const d = await api("/api/actuators/apply", { method: "POST" });
-    $("drvMsg").textContent =
-      `actuators.cfg обновлён (линейный ${d.linear}, конвейер ${d.conveyor}). ` +
-      `Перезапуск прошивки: ${d.firmware_restart}.`;
+    const ok = d.state === "ready";
+    setMsg(
+      "drvMsg",
+      `${ok ? "ОК, применено" : "Применено, но Klipper не готов"}: ` +
+        `линейный — ${d.linear}, конвейер — ${d.conveyor}; ` +
+        `actuators.cfg пересобран, перезапуск прошивки — ${d.firmware_restart}, ` +
+        `состояние Klipper: ${d.state}.`,
+      ok,
+    );
   } catch (e) {
-    $("drvMsg").textContent = e.message;
+    setMsg("drvMsg", "Ошибка: " + e.message, false);
   } finally {
     btn.disabled = false;
     await refresh();
@@ -287,7 +301,7 @@ function renderDriverHints() {
   const note = [];
   if (vnh(linear)) note.push("линейный — VNH3ASP30: EN-кнопки не работают");
   if (vnh(conveyor)) note.push("конвейер — VNH3ASP30: EN-кнопки не работают");
-  if (note.length) $("drvMsg").textContent = note.join("; ") + ".";
+  if (note.length) setMsg("drvMsg", note.join("; ") + ".", false);
 }
 
 async function setEn(device, enabled) {
