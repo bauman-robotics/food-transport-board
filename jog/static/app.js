@@ -139,6 +139,16 @@ function render(s) {
   $("homeXY").disabled = !ready || state.busy;
   $("stop").disabled = s.state === "offline";
 
+  const drv = (s.drivers) || {};
+  const vnhLinear = drv.linear === "vnh3asp30";
+  const vnhConv = drv.conveyor === "vnh3asp30";
+  if ($("actEnOn")) {
+    $("actEnOn").hidden = vnhLinear;
+    $("actEnOff").hidden = vnhLinear;
+    $("convEnOn").hidden = vnhConv;
+    $("convEnOff").hidden = vnhConv;
+  }
+
   if (state.restartPending) {
     state.restartPending = false;
     log("Стек перезапущен — пульт на связи, можно работать.");
@@ -225,6 +235,59 @@ async function saveMoveSettings() {
     msg.classList.add("err");
     msg.textContent = e.message;
   }
+}
+
+async function loadActuators() {
+  try {
+    const d = await api("/api/actuators");
+    $("drvLinear").value = d.linear;
+    $("drvConveyor").value = d.conveyor;
+  } catch (e) {
+    $("drvMsg").textContent = "не прочитан actuators.yaml: " + e.message;
+  }
+}
+
+async function saveActuators() {
+  try {
+    const d = await api("/api/actuators", {
+      method: "PUT",
+      body: JSON.stringify({ linear: $("drvLinear").value, conveyor: $("drvConveyor").value }),
+    });
+    renderDriverHints();
+    $("drvMsg").textContent =
+      `Сохранено: линейный ${d.linear}, конвейер ${d.conveyor}. ` +
+      "Теперь «Применить к Klipper» (пересоберёт actuators.cfg и перезапустит прошивку). " +
+      $("drvMsg").textContent;
+  } catch (e) {
+    $("drvMsg").textContent = e.message;
+  }
+}
+
+async function applyActuators() {
+  const btn = $("drvApply");
+  btn.disabled = true;
+  $("drvMsg").textContent = "пересобираю actuators.cfg…";
+  try {
+    const d = await api("/api/actuators/apply", { method: "POST" });
+    $("drvMsg").textContent =
+      `actuators.cfg обновлён (линейный ${d.linear}, конвейер ${d.conveyor}). ` +
+      `Перезапуск прошивки: ${d.firmware_restart}.`;
+  } catch (e) {
+    $("drvMsg").textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    await refresh();
+  }
+}
+
+function renderDriverHints() {
+  const linear = $("drvLinear").value;
+  const conveyor = $("drvConveyor").value;
+  const vnh = (v) => v === "vnh3asp30";
+  const note = [];
+  if (vnh(linear)) note.push("линейный — VNH3ASP30: EN-кнопки не работают");
+  if (vnh(conveyor)) note.push("конвейер — VNH3ASP30: EN-кнопки не работают");
+  if (note.length) $("drvMsg").textContent = note.join("; ") + ".";
 }
 
 async function setEn(device, enabled) {
@@ -671,6 +734,11 @@ function bind() {
   $("actEnOff").addEventListener("click", () => setEn("actuator", false));
   $("convEnOn").addEventListener("click", () => setEn("conveyor", true));
   $("convEnOff").addEventListener("click", () => setEn("conveyor", false));
+  $("drvSave").addEventListener("click", saveActuators);
+  $("drvApply").addEventListener("click", applyActuators);
+  $("drvReload").addEventListener("click", loadActuators);
+  $("drvLinear").addEventListener("change", renderDriverHints);
+  $("drvConveyor").addEventListener("change", renderDriverHints);
   $("logClear").addEventListener("click", logClear);
   $("logCopy").addEventListener("click", logCopy);
   $("saveMove").addEventListener("click", saveMoveSettings);
@@ -717,6 +785,7 @@ if (_restartAt && Date.now() - _restartAt < 120000) {
 
 bind();
 syncChips();
+loadActuators();
 fitScreen();
 loadMoveSettings();
 refresh();

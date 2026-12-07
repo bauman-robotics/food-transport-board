@@ -33,6 +33,14 @@ CONFIG_YAML = PROJECT / "config" / "endstops.yaml"
 ENDSTOPS_CFG = PROJECT / "config" / "endstops.cfg"
 RESTART_LOG = PROJECT / "logs" / "restart.log"
 JOG_YAML = PROJECT / "config" / "jog.yaml"
+ACT_YAML = PROJECT / "config" / "actuators.yaml"
+ACT_CFG = PROJECT / "config" / "actuators.cfg"
+DRIVERS = ("bts7960", "vnh3asp30")
+# пины слотов: pwm (STEP), dir/INA (DIR), en/INB (EN)
+ACT_PINS = {
+    "linear": {"prefix": "z", "pwm": "PB5", "dir": "PB4", "en": "PB6"},
+    "conveyor": {"prefix": "conveyor", "pwm": "PD6", "dir": "PD5", "en": "PD7"},
+}
 AXIS_INDEX = {"x": 0, "y": 1, "z": 2}
 
 app = FastAPI(title="Пульт наладки")
@@ -283,6 +291,54 @@ def _set_polarity_entry(text: str, key: str, mode: str) -> str:
     return "\n".join(lines[:start] + block + lines[end:]) + "\n"
 
 
+def _load_actuators() -> dict:
+    """Драйвер для каждого привода; неизвестное значение -> bts7960."""
+    try:
+        raw = yaml.safe_load(ACT_YAML.read_text()) or {}
+    except (FileNotFoundError, yaml.YAMLError):
+        raw = {}
+    out = {}
+    for device in ACT_PINS:
+        val = str(raw.get(device, "bts7960")).strip()
+        out[device] = val if val in DRIVERS else "bts7960"
+    return out
+
+
+def _gen_actuators_cfg(cfg: dict) -> str:
+    out = ["# Сгенерировано из config/actuators.yaml — правь YAML в пульте.", ""]
+    for device, pins in ACT_PINS.items():
+        driver = cfg.get(device, "bts7960")
+        prefix = pins["prefix"]
+        out += [
+            f"# --- {device}: {driver} ---",
+            f"[output_pin {prefix}_pwm]",
+            f"pin: {pins['pwm']}",
+            "pwm: True",
+            "value: 0",
+            "cycle_time: 0.0001       # ~10 кГц",
+            "",
+            f"[output_pin {prefix}_dir]",
+            f"pin: {pins['dir']}",
+            "value: 0",
+            "",
+        ]
+        if driver == "vnh3asp30":
+            out += [
+                f"[output_pin {prefix}_inb]",
+                f"pin: {pins['en']}",
+                "value: 0",
+                "",
+            ]
+        else:
+            out += [
+                f"[output_pin {prefix}_en]",
+                f"pin: {pins['en']}",
+                "value: 0",
+                "",
+            ]
+    return "\n".join(out).rstrip() + "\n"
+
+
 def _gen_endstops_cfg(data: dict) -> str:
     rows = []
     for key, entry in data.items():
@@ -370,6 +426,11 @@ class ActuatorRequest(BaseModel):
     device: str = Field("actuator", pattern="^(actuator|conveyor)$")
     action: str = Field("stop", pattern="^(forward|back|stop)$")
     speed: float = Field(0.0, ge=0.0, le=1.0)
+
+
+class ActuatorsRequest(BaseModel):
+    linear: str = Field("bts7960", pattern="^(bts7960|vnh3asp30)$")
+    conveyor: str = Field("bts7960", pattern="^(bts7960|vnh3asp30)$")
 
 
 class EnRequest(BaseModel):
@@ -460,6 +521,7 @@ def status() -> dict:
             "hold": hold,
             "endstops": endstops,
             "limits": _axis_limits(),
+            "drivers": _load_actuators(),
         }
     except HTTPException as exc:
         return {
@@ -471,6 +533,7 @@ def status() -> dict:
             "hold": True,
             "endstops": {"x_min": "—", "x_plus": "—"},
             "limits": {},
+            "drivers": _load_actuators(),
         }
 
 
@@ -646,44 +709,66 @@ def actuator(req: ActuatorRequest) -> dict:
         )
     speed = float(req.speed)
     prefix = "conveyor" if req.device == "conveyor" else "z"
-    en_on = None
-    if req.action != "stop" and speed > 0.0:
-        # включаем мост
-        en_on = f"SET_PIN PIN={prefix}_en VALUE=1"
-        send_gcode(en_on, 5.0)
-    if req.action == "stop" or speed <= 0.0:
-        # brake: обе половины моста включены (R_PWM=1, L_PWM=1) — привод
-        # тормозит сразу, без выбега по инерции (coast был при pwm=0)
-        scripts = [
-            f"SET_PIN PIN={prefix}_dir VALUE=1",
-            f"SET_PIN PIN={prefix}_pwm VALUE=1",
-        ]
-    elif req.action == "forward":
-        scripts = [
-            f"SET_PIN PIN={prefix}_dir VALUE=0",
-            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
-        ]
+    device = "conveyor" if req.device == "conveyor" else "linear"
+    driver = _load_actuators()[device]
+    is_stop = req.action == "stop" or speed <= 0.0
+    scripts: list[str] = []
+
+    if driver == "vnh3asp30":
+        # VNH3ASP30: INA/INB задают направление, PWM — скорость.
+        # 10 = вперёд, 01 = назад, 00 = brake к GND, PWM=0 — стоп.
+        if is_stop:
+            scripts = [
+                f"SET_PIN PIN={prefix}_dir VALUE=0",
+                f"SET_PIN PIN={prefix}_inb VALUE=0",
+                f"SET_PIN PIN={prefix}_pwm VALUE=0",
+            ]
+        else:
+            forward = req.action == "forward"
+            scripts = [
+                f"SET_PIN PIN={prefix}_dir VALUE={1 if forward else 0}",
+                f"SET_PIN PIN={prefix}_inb VALUE={0 if forward else 1}",
+                f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+            ]
     else:
-        scripts = [
-            f"SET_PIN PIN={prefix}_dir VALUE=1",
-            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
-        ]
-    if en_on:
-        scripts.insert(0, en_on)
+        if not is_stop:
+            # BTS7960: включаем мост
+            en_on = f"SET_PIN PIN={prefix}_en VALUE=1"
+            send_gcode(en_on, 5.0)
+            scripts.append(en_on)
+        if is_stop:
+            # brake: обе половины моста включены (R_PWM=1, L_PWM=1)
+            scripts += [
+                f"SET_PIN PIN={prefix}_dir VALUE=1",
+                f"SET_PIN PIN={prefix}_pwm VALUE=1",
+            ]
+        elif req.action == "forward":
+            scripts += [
+                f"SET_PIN PIN={prefix}_dir VALUE=0",
+                f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+            ]
+        else:
+            scripts += [
+                f"SET_PIN PIN={prefix}_dir VALUE=1",
+                f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+            ]
+
     for script in scripts:
         send_gcode(script, 5.0)
-    if req.action == "stop" or speed <= 0.0:
-        # после торможения снимаем EN: мост полностью выключается, привод
-        # не удерживается током (на осциллографе EN: 1 -> 0)
+
+    if is_stop and driver != "vnh3asp30":
+        # после торможения снимаем EN: мост полностью выключается
         time.sleep(0.3)
         en_off = f"SET_PIN PIN={prefix}_en VALUE=0"
         send_gcode(en_off, 5.0)
         scripts.append(en_off)
+
     return {
         "result": "ok",
         "device": req.device,
+        "driver": driver,
         "action": req.action,
-        "speed": 0.0 if req.action == "stop" or speed <= 0.0 else speed,
+        "speed": 0.0 if is_stop else speed,
         "scripts": scripts,
     }
 
@@ -693,11 +778,25 @@ def set_en(req: EnRequest) -> dict:
     info = moon("/printer/info")["result"]
     if info.get("state") != "ready":
         raise HTTPException(409, info.get("state_message") or f"Klipper: {info.get('state')}")
+    device = "conveyor" if req.device == "conveyor" else "linear"
+    driver = _load_actuators()[device]
+    if driver == "vnh3asp30":
+        raise HTTPException(
+            409,
+            "у VNH3ASP30 нет управляемого EN (ENA/ENB подтянуты на плате); "
+            "направление — INA/INB, стоп — INA=INB=0",
+        )
     prefix = "conveyor" if req.device == "conveyor" else "z"
     value = 1 if req.enabled else 0
     script = f"SET_PIN PIN={prefix}_en VALUE={value}"
     send_gcode(script, 5.0)
-    return {"result": "ok", "device": req.device, "enabled": req.enabled, "script": script}
+    return {
+        "result": "ok",
+        "device": req.device,
+        "driver": driver,
+        "enabled": req.enabled,
+        "script": script,
+    }
 
 
 @app.post("/api/move_xy")
@@ -875,6 +974,63 @@ def apply_config() -> dict:
         "changes": changes,
         "printer_cfg": str(PRINTER_CFG),
         "endstops_cfg": str(ENDSTOPS_CFG),
+    }
+
+
+@app.get("/api/actuators")
+def get_actuators() -> dict:
+    cfg = _load_actuators()
+    return {
+        "linear": cfg["linear"],
+        "conveyor": cfg["conveyor"],
+        "drivers": list(DRIVERS),
+        "pins": ACT_PINS,
+        "path": str(ACT_YAML),
+        "cfg_path": str(ACT_CFG),
+    }
+
+
+@app.put("/api/actuators")
+def put_actuators(req: ActuatorsRequest) -> dict:
+    text = (
+        "# Драйверы приводов стенда.\n"
+        "#\n"
+        "#   bts7960    — R_PWM / L_PWM / R_EN+L_EN  (z_pwm, z_dir, z_en)\n"
+        "#   vnh3asp30  — PWM / INA / INB            (z_pwm, z_dir, z_inb)\n"
+        "#\n"
+        "# Меняется в пульте: вкладка «Конфиг» → «Драйверы приводов»;\n"
+        "# после смены — «Применить» и «Перезапуск прошивки».\n"
+        f"linear: {req.linear}\n"
+        f"conveyor: {req.conveyor}\n"
+    )
+    if ACT_YAML.exists():
+        shutil.copy2(ACT_YAML, ACT_YAML.with_name(ACT_YAML.name + ".bak"))
+    ACT_YAML.write_text(text)
+    return {"result": "ok", "path": str(ACT_YAML), "linear": req.linear, "conveyor": req.conveyor}
+
+
+@app.post("/api/actuators/apply")
+def apply_actuators() -> dict:
+    cfg = _load_actuators()
+    text = _gen_actuators_cfg(cfg)
+    # проверка: одинаковые пины в двух output_pin Klipper не примет
+    if ACT_CFG.exists():
+        shutil.copy2(ACT_CFG, ACT_CFG.with_name(ACT_CFG.name + ".bak"))
+    ACT_CFG.write_text(text)
+
+    restart = "skip"
+    try:
+        moon("/printer/firmware_restart", method="POST", timeout=15)
+        restart = "ok"
+    except HTTPException as exc:
+        restart = f"ошибка: {exc.detail}"
+    return {
+        "result": "ok",
+        "linear": cfg["linear"],
+        "conveyor": cfg["conveyor"],
+        "path": str(ACT_CFG),
+        "firmware_restart": restart,
+        "text": text,
     }
 
 

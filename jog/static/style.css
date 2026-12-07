@@ -739,3 +739,16 @@ html { overflow: hidden; }
   padding: 6px 12px;
   font-size: 11px;
 }
+
+/* выбор драйвера */
+.sel {
+  background: #1c1b18;
+  color: #e8e6e3;
+  border: 1px solid #33312c;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  min-width: 240px;
+}
+.sel:focus { outline: 1px solid #629924; }

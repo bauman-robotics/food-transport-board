@@ -23,6 +23,14 @@
 | Z | PE1 | PE0 | !PE2 | PB12 (Z+) |
 | E0 (привод) | PB5 | PB4 | PB6 | — |
 | E1 (конвейер) | PD6 | PD5 | PD7 | — |
+
+Драйвер выбирается в `config/actuators.yaml` (`linear`, `conveyor`):
+
+- `bts7960` — `<dev>_pwm`, `<dev>_dir`, `<dev>_en`;
+- `vnh3asp30` — `<dev>_pwm`, `<dev>_dir` (INA), `<dev>_inb` (EN-пин слота).
+
+`config/actuators.cfg` генерируется, `printer.cfg` его включает. Смена — в пульте,
+вкладка «Конфиг» → «Драйверы приводов» → «Применить к Klipper».
 | X+ (кнопка) | — | — | — | PA13, `[gcode_button]` |
 
 ## EN и подача питания

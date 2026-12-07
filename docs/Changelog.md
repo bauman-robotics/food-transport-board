@@ -5,6 +5,23 @@
 
 ---
 
+## 2025-12-07 — выбор драйвера привода (BTS7960 / VNH3ASP30)
+
+- `config/actuators.yaml` — флаг драйвера для каждого привода (`linear`, `conveyor`),
+  значения `bts7960` или `vnh3asp30`.
+- `config/actuators.cfg` — **генерируется** из YAML: для BTS7960 это
+  `<dev>_pwm` + `<dev>_dir` + `<dev>_en`, для VNH3ASP30 — `<dev>_pwm` +
+  `<dev>_dir` (INA) + `<dev>_inb`. Пины слотов те же: E0 PB5/PB4/PB6,
+  E1 PD6/PD5/PD7. `printer.cfg` теперь подключает `[include actuators.cfg]`.
+- API: `GET/PUT /api/actuators`, `POST /api/actuators/apply` (пересобрать cfg и
+  перезапустить прошивку). `/api/actuator` учитывает драйвер: для VNH —
+  INA/INB/PWM (10 вперёд, 01 назад, 00 brake к GND).
+- Пульт: вкладка «Конфиг» → карточка «Драйверы приводов» (два списка,
+  «Сохранить», «Применить к Klipper», «Перечитать»). У VNH EN-кнопки скрываются,
+  `/api/en` для такого привода отвечает 409.
+- Проверено на стенде: переключение конвейера на VNH3ASP30 → в
+  `actuators.cfg` появились `conveyor_inb` (PD7) вместо `conveyor_en`.
+
 ## 2025-12-06 — docs: поведение EN при подаче питания
 
 - В `docs/State.md` добавлен раздел «EN и подача питания»: почему после включения

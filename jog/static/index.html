@@ -210,6 +210,35 @@
       </div>
       <div id="cfgMsg" class="log">…</div>
     </section>
+
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Драйверы приводов</span>
+        <span class="cfg-path">config/actuators.yaml</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">Линейный привод</span>
+        <select id="drvLinear" class="sel" data-tip="BTS7960: PWM+DIR+EN; VNH3ASP30: PWM+INA+INB">
+          <option value="bts7960">BTS7960 (PWM/DIR/EN)</option>
+          <option value="vnh3asp30">VNH3ASP30 (PWM/INA/INB)</option>
+        </select>
+        <span class="cfg-path">слот E0: PB5 / PB4 / PB6</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">Конвейер</span>
+        <select id="drvConveyor" class="sel" data-tip="BTS7960: PWM+DIR+EN; VNH3ASP30: PWM+INA+INB">
+          <option value="bts7960">BTS7960 (PWM/DIR/EN)</option>
+          <option value="vnh3asp30">VNH3ASP30 (PWM/INA/INB)</option>
+        </select>
+        <span class="cfg-path">слот E1: PD6 / PD5 / PD7</span>
+      </div>
+      <div class="cfg-actions">
+        <button id="drvSave" class="btn green" data-tip="Записать выбор в config/actuators.yaml (старый — .bak)">Сохранить</button>
+        <button id="drvApply" class="btn" data-tip="Пересобрать config/actuators.cfg и перезапустить прошивку">Применить к Klipper</button>
+        <button id="drvReload" class="btn" data-tip="Перечитать config/actuators.yaml">Перечитать</button>
+      </div>
+      <div id="drvMsg" class="log">…</div>
+    </section>
   </div>
 
   <div id="tab-set" hidden>
