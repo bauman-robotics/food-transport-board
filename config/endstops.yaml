@@ -5,7 +5,9 @@
 #                      либо просто ! при pullup: false (как в vendor-конфиге).
 #
 # stepper: имя секции Klipper, чей endstop_pin обновляется при «Применить».
-# button:  имя [gcode_button] (для X+); макрос <button> хранит state 0/1.
+# button:  имя [gcode_button] (X+, Y+, Z−); макрос <button> хранит state 0/1.
+#
+# Порядок входов: пара «−/+» по каждой оси — X−, X+, Y−, Y+, Z−, Z+.
 #
 # После правки и «Применить» нужен «Перезапуск прошивки» (FIRMWARE_RESTART),
 # чтобы klippy перечитал printer.cfg/endstops.cfg.
@@ -34,12 +36,12 @@ y_minus:
   pullup: false
   stepper: stepper_y
 
-z_plus:
-  label: "Z+"
-  pin: PB12
+y_plus:
+  label: "Y+"
+  pin: PC5
   active_high: false
   pullup: false
-  stepper: stepper_z
+  button: y_plus
 
 z_minus:
   label: "Z−"
@@ -47,3 +49,10 @@ z_minus:
   active_high: false
   pullup: false
   button: z_minus
+
+z_plus:
+  label: "Z+"
+  pin: PB12
+  active_high: false
+  pullup: false
+  stepper: stepper_z
