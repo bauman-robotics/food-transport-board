@@ -41,3 +41,13 @@ MKS-Monster8/
 
 # фото платы — не в git
 /docs/photo-board.jpg
+
+# --- KiCad: служебные и локальные файлы не храним ---
+*.kicad_prl
+*.lck
+~*.lck
+*-backups/
+_autosave-*
+#auto_saved_files#
+fp-info-cache
+*.kicad_sch-bak
