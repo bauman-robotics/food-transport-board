@@ -10,6 +10,7 @@ import json
 import math
 import re
 import shutil
+import threading
 import subprocess
 import time
 import urllib.error
@@ -111,8 +112,8 @@ def _buttons_state(names: list[str]) -> dict[str, str]:
         return {}
     query = "&".join(f"gcode_macro%20{n}=state" for n in names)
     try:
-        status = moon(f"/printer/objects/query?{query}")["result"]["status"]
-    except HTTPException:
+        status = moon(f"/printer/objects/query?{query}", timeout=5.0)["result"]["status"]
+    except (HTTPException, KeyError, TypeError):
         return {}
     out: dict[str, str] = {}
     for name in names:
@@ -121,16 +122,40 @@ def _buttons_state(names: list[str]) -> dict[str, str]:
     return out
 
 
-def _endstop_entries() -> tuple[list[dict], str]:
-    """Список входов из endstops.yaml + текущие состояния (и raw-строка)."""
+_endstop_cache: dict = {"states": {}, "t": 0.0}
+
+
+def _endstop_poller() -> None:
+    """Фоновый опрос концевиков.
+
+    Moonraker отвечает на QUERY_ENDSTOPS ~0.5 с (ждёт ответ в gcode_store),
+    поэтому держим опрос в отдельном потоке, а API отдаёт последний снимок.
+    """
+    while True:
+        try:
+            states = moon("/printer/query_endstops/status", timeout=5.0)["result"]
+            if isinstance(states, dict) and states:
+                _endstop_cache["states"] = {
+                    str(k): ("TRIGGERED" if v in (True, 1, "TRIGGERED") else "open")
+                    for k, v in states.items()
+                }
+                _endstop_cache["t"] = time.monotonic()
+        except (HTTPException, TypeError):
+            pass
+        time.sleep(1.0)
+
+
+@app.on_event("startup")
+def _start_endstop_poller() -> None:
+    threading.Thread(target=_endstop_poller, daemon=True).start()
+
+
+def _query_endstop_states() -> dict[str, str]:
+    return dict(_endstop_cache["states"])
+
+
+def _entries_from(states: dict[str, str], button_states: dict[str, str]) -> list[dict]:
     data = _load_yaml()
-    line = _read_endstops_line()
-    states = _parse_endstops(line)
-    buttons = [
-        str(e["button"]) for e in data.values()
-        if isinstance(e, dict) and e.get("button")
-    ]
-    button_states = _buttons_state(buttons)
     entries: list[dict] = []
     for key, entry in data.items():
         if not isinstance(entry, dict):
@@ -151,20 +176,20 @@ def _endstop_entries() -> tuple[list[dict], str]:
             "state": state,
             "kind": kind,
         })
-    return entries, line
+    return entries
 
 
-def _read_endstops_line() -> str:
-    """Свежий QUERY_ENDSTOPS: строка вида stepper_x:open stepper_y:..."""
-    try:
-        send_gcode("QUERY_ENDSTOPS", 5.0)
-        for entry in reversed(_recent_gcode(15)):
-            msg = entry.get("message", "")
-            if "stepper_x:" in msg:
-                return msg
-    except HTTPException:
-        pass
-    return ""
+def _endstop_entries() -> tuple[list[dict], str]:
+    """Список входов + состояния (кнопки — одним запросом к Moonraker)."""
+    data = _load_yaml()
+    states = _query_endstop_states()
+    buttons = [
+        str(e["button"]) for e in data.values()
+        if isinstance(e, dict) and e.get("button")
+    ]
+    button_states = _buttons_state(buttons)
+    line = " ".join(f"{k}:{v}" for k, v in states.items())
+    return _entries_from(states, button_states), line
 
 
 def _parse_endstops(line: str) -> dict[str, str]:
@@ -548,19 +573,27 @@ class PolarityRequest(BaseModel):
     y_max: float | None = None
 
 
-def _axis_limits() -> dict:
+_limits_cache: dict = {"t": 0.0, "v": {}}
+
+
+def _axis_limits(ttl: float = 30.0) -> dict:
+    """position_min/max для X и Y. Конфиг меняется редко — кеш на 30 с."""
+    if _limits_cache["v"] and time.monotonic() - _limits_cache["t"] < ttl:
+        return _limits_cache["v"]
     try:
         settings = moon(
-            "/printer/objects/query?configfile=settings"
+            "/printer/objects/query?configfile=settings", timeout=5.0
         )["result"]["status"]["configfile"]["settings"]
-    except HTTPException:
-        return {}
+    except (HTTPException, KeyError, TypeError):
+        return _limits_cache["v"] or {}
     out = {}
     for section, axis in (("stepper_x", "x"), ("stepper_y", "y")):
         cfg = settings.get(section) or {}
         lo, hi = cfg.get("position_min"), cfg.get("position_max")
         if lo is not None and hi is not None:
             out[axis] = [float(lo), float(hi)]
+    _limits_cache["t"] = time.monotonic()
+    _limits_cache["v"] = out
     return out
 
 
@@ -572,11 +605,18 @@ def status() -> dict:
             "/printer/objects/query?toolhead=position,homed_axes"
             "&motion_report=live_velocity"
             "&stepper_enable=steppers"
+            "&gcode_macro%20x_plus=state"
+            "&gcode_macro%20y_plus=state"
+            "&gcode_macro%20z_minus=state"
         )["result"]["status"]
         pos = query["toolhead"]["position"]
         steppers = query.get("stepper_enable", {}).get("steppers", {})
         hold = any(steppers.values()) if steppers else True
-        entries, _line = _endstop_entries()
+        button_states = {}
+        for name in ("x_plus", "y_plus", "z_minus"):
+            value = query.get(f"gcode_macro {name}", {}).get("state")
+            button_states[name] = "—" if value is None else ("нажат" if value else "отпущен")
+        entries = _entries_from(_query_endstop_states(), button_states)
         by_key = {e["key"]: e["state"] for e in entries}
         endstops = {
             "x_min": by_key.get("x_minus", "—"),
@@ -609,6 +649,44 @@ def status() -> dict:
             "limits": {},
             "drivers": _load_actuators(),
         }
+
+
+@app.get("/api/timing")
+def timing() -> dict:
+    """Замеры «горячих» чтений, мс — для диагностики задержек."""
+    out = {}
+    t0 = time.perf_counter()
+    try:
+        moon("/printer/info")
+    except HTTPException:
+        pass
+    out["info"] = round((time.perf_counter() - t0) * 1000, 1)
+
+    t0 = time.perf_counter()
+    try:
+        moon("/printer/objects/query?toolhead=position&motion_report=live_velocity&stepper_enable=steppers")
+    except HTTPException:
+        pass
+    out["objects"] = round((time.perf_counter() - t0) * 1000, 1)
+
+    out["endstops_age_ms"] = round((time.monotonic() - _endstop_cache["t"]) * 1000, 1) if _endstop_cache["t"] else -1
+
+    t0 = time.perf_counter()
+    _buttons_state(["x_plus", "y_plus", "z_minus"])
+    out["buttons"] = round((time.perf_counter() - t0) * 1000, 1)
+
+    t0 = time.perf_counter()
+    _axis_limits(ttl=0.0)
+    out["limits"] = round((time.perf_counter() - t0) * 1000, 1)
+
+    t0 = time.perf_counter()
+    _endstop_entries()
+    out["entries"] = round((time.perf_counter() - t0) * 1000, 1)
+
+    t0 = time.perf_counter()
+    status()
+    out["status_total"] = round((time.perf_counter() - t0) * 1000, 1)
+    return out
 
 
 @app.get("/api/diagnostics")
