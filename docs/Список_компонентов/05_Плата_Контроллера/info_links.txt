@@ -3,9 +3,6 @@
 1. MKS Monster8 v1.0 (STM32F407), Klipper v0.14.0.
    Распиновка: MKS-Monster8-V1-pinout.png (копия из docs/)
 
-2. STM32F411 (LVGL CDC) — виден на USB как /dev/ttyACM1.
-   Назначение уточнить (дисплей?).
-
-3. MacroBase STM32, 6-осевой ЧПУ-контроллер (альтернатива):
+2. MacroBase STM32, 6-осевой ЧПУ-контроллер (альтернатива):
    https://github.com/Macrobase-tech/CNC-Software
    https://aliexpress.ru/item/1005009920888422.html
