@@ -349,9 +349,6 @@ def _gen_endstops_cfg(data: dict) -> str:
         rows.append(
             f"#   {str(entry.get('label', key)):<4} {str(entry.get('pin', '?')):<6} {kind}: {target}"
         )
-    x_plus = next(
-        (e for e in data.values() if isinstance(e, dict) and e.get("button")), None
-    )
     out = [
         "# Сгенерировано из config/endstops.yaml — правь YAML в пульте.",
         "#",
@@ -362,15 +359,19 @@ def _gen_endstops_cfg(data: dict) -> str:
         "# active_high: false -> ^! (pull-up) или ! при pullup: false",
         "",
     ]
-    if x_plus:
-        name = str(x_plus["button"])
+    # каждый вход с button: -> [gcode_macro] + [gcode_button], состояние
+    # читается как gcode_macro <name>.state (X+, Z− и т.п.)
+    for entry in data.values():
+        if not isinstance(entry, dict) or not entry.get("button"):
+            continue
+        name = str(entry["button"])
         out += [
             f"[gcode_macro {name}]",
             "variable_state: 0",
             "gcode:",
             "",
             f"[gcode_button {name}]",
-            f"pin: {_pin_expr(x_plus)}",
+            f"pin: {_pin_expr(entry)}",
             f"press_gcode: SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=1",
             f"release_gcode: SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=0",
             "",
@@ -511,6 +512,7 @@ def status() -> dict:
             "x_min": es.get("x_min", "—"),
             "x_plus": _x_plus_state(),
             "y_min": es.get("y_min", "—"),
+            "z_min": _button_state("z_minus"),
         }
         return {
             "state": info.get("state", "unknown"),

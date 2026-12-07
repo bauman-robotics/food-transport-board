@@ -5,6 +5,17 @@
 
 ---
 
+## 2025-12-07 — Z− в «Настройке» и любой button-вход в endstops.yaml
+
+- В `config/endstops.yaml` добавлен вход **Z−**: `pin: PB13`, активный низкий,
+  `button: z_minus` (на Monster8 Z− = PB13, Z+ = PB12).
+- Генератор `endstops.cfg` теперь создаёт `[gcode_macro]` + `[gcode_button]` для
+  **каждого** входа с `button:` (раньше — только для первого, X+). Поэтому Z−
+  виден в «Настройке» рядом с X−/X+/Y−/Z+.
+- `/api/status` отдаёт `endstops.z_min`.
+- Проверено: `gcode_macro z_minus.state = 0`, `GET /api/endstops` показывает
+  `Z− PB13 «не сработал» (кнопка)`.
+
 ## 2025-12-07 — «Стоп» без обратного дёрганья
 
 - Причина: в стопе сначала поднимался `DIR` (L_PWM=1), а `PWM` (R_PWM) ещё

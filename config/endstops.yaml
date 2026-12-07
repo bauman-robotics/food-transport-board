@@ -40,3 +40,10 @@ z_plus:
   active_high: false
   pullup: false
   stepper: stepper_z
+
+z_minus:
+  label: "Z−"
+  pin: PB13
+  active_high: false
+  pullup: false
+  button: z_minus
