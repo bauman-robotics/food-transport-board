@@ -8,6 +8,6 @@
 # Меняется в пульте: «Конфиг» → «Драйверы приводов» и
 # «Настройка» → «Скорости приводов по умолчанию».
 linear: bts7960
-conveyor: bts7960
-speed_linear: 60
-speed_conveyor: 60
+conveyor: vnh3asp30
+speed_linear: 15
+speed_conveyor: 20
