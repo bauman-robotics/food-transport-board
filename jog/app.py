@@ -105,6 +105,55 @@ _last_es_time = 0.0
 _es_cache: dict[str, str] = {}
 
 
+def _buttons_state(names: list[str]) -> dict[str, str]:
+    """Состояния нескольких [gcode_button] одним запросом."""
+    if not names:
+        return {}
+    query = "&".join(f"gcode_macro%20{n}=state" for n in names)
+    try:
+        status = moon(f"/printer/objects/query?{query}")["result"]["status"]
+    except HTTPException:
+        return {}
+    out: dict[str, str] = {}
+    for name in names:
+        value = status.get(f"gcode_macro {name}", {}).get("state")
+        out[name] = "—" if value is None else ("нажат" if value else "отпущен")
+    return out
+
+
+def _endstop_entries() -> tuple[list[dict], str]:
+    """Список входов из endstops.yaml + текущие состояния (и raw-строка)."""
+    data = _load_yaml()
+    line = _read_endstops_line()
+    states = _parse_endstops(line)
+    buttons = [
+        str(e["button"]) for e in data.values()
+        if isinstance(e, dict) and e.get("button")
+    ]
+    button_states = _buttons_state(buttons)
+    entries: list[dict] = []
+    for key, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("stepper"):
+            state = states.get(str(entry["stepper"]), "—")
+            kind = "stepper"
+        elif entry.get("button"):
+            state = button_states.get(str(entry["button"]), "—")
+            kind = "button"
+        else:
+            state, kind = "—", ""
+        entries.append({
+            "key": key,
+            "label": entry.get("label", key),
+            "note": entry.get("note", ""),
+            "pin": entry.get("pin", ""),
+            "state": state,
+            "kind": kind,
+        })
+    return entries, line
+
+
 def _read_endstops_line() -> str:
     """Свежий QUERY_ENDSTOPS: строка вида stepper_x:open stepper_y:..."""
     try:
@@ -163,28 +212,7 @@ def _x_plus_state() -> str:
 
 @app.get("/api/endstops")
 def read_endstops() -> dict:
-    line = _read_endstops_line()
-    states = _parse_endstops(line)
-    data = _load_yaml()
-    entries = []
-    for key, entry in data.items():
-        if not isinstance(entry, dict):
-            continue
-        if entry.get("stepper"):
-            state = states.get(str(entry["stepper"]), "—")
-            kind = "stepper"
-        elif entry.get("button"):
-            state = _button_state(str(entry["button"]))
-            kind = "button"
-        else:
-            state, kind = "—", ""
-        entries.append({
-            "key": key,
-            "label": entry.get("label", key),
-            "pin": entry.get("pin", ""),
-            "state": state,
-            "kind": kind,
-        })
+    entries, line = _endstop_entries()
     return {"ok": bool(line), "raw": line or "нет ответа Klipper", "entries": entries}
 
 
@@ -383,8 +411,10 @@ def _gen_endstops_cfg(data: dict) -> str:
             continue
         kind = "stepper" if entry.get("stepper") else "button"
         target = entry.get("stepper") or entry.get("button") or ""
+        note = str(entry.get("note", "")).strip()
+        tail = f"  # {note}" if note else ""
         rows.append(
-            f"#   {str(entry.get('label', key)):<4} {str(entry.get('pin', '?')):<6} {kind}: {target}"
+            f"#   {str(entry.get('label', key)):<4} {str(entry.get('pin', '?')):<6} {kind}: {target}{tail}"
         )
     out = [
         "# Сгенерировано из config/endstops.yaml — правь YAML в пульте.",
@@ -546,12 +576,13 @@ def status() -> dict:
         pos = query["toolhead"]["position"]
         steppers = query.get("stepper_enable", {}).get("steppers", {})
         hold = any(steppers.values()) if steppers else True
-        es = _query_endstops()
+        entries, _line = _endstop_entries()
+        by_key = {e["key"]: e["state"] for e in entries}
         endstops = {
-            "x_min": es.get("x_min", "—"),
-            "x_plus": _x_plus_state(),
-            "y_min": es.get("y_min", "—"),
-            "z_min": _button_state("z_minus"),
+            "x_min": by_key.get("x_minus", "—"),
+            "x_plus": by_key.get("x_plus", "—"),
+            "y_min": by_key.get("y_minus", "—"),
+            "z_min": by_key.get("z_minus", "—"),
         }
         return {
             "state": info.get("state", "unknown"),
@@ -561,6 +592,7 @@ def status() -> dict:
             "velocity": query.get("motion_report", {}).get("live_velocity", 0.0),
             "hold": hold,
             "endstops": endstops,
+            "endstop_list": entries,
             "limits": _axis_limits(),
             "drivers": _load_actuators(),
         }
@@ -573,6 +605,7 @@ def status() -> dict:
             "velocity": 0.0,
             "hold": True,
             "endstops": {"x_min": "—", "x_plus": "—"},
+            "endstop_list": [],
             "limits": {},
             "drivers": _load_actuators(),
         }

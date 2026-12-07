@@ -102,10 +102,20 @@ function render(s) {
   homed.textContent = s.homed || "—";
   homed.classList.toggle("warn", !s.homed);
 
-  const es = s.endstops || {};
-  setEs("xMin", "X−", es.x_min || "—", "TRIGGERED");
-  setEs("xPlus", "X+", es.x_plus || "—", "нажат");
-  setEs("yMin", "Y−", es.y_min || "—", "TRIGGERED");
+  const esBox = $("esList");
+  if (esBox) {
+    const list = s.endstop_list || [];
+    esBox.replaceChildren(
+      ...list.map((e) => {
+        const chip = document.createElement("span");
+        const on = ["TRIGGERED", "нажат"].includes(e.state);
+        chip.className = "es" + (on ? " on" : "");
+        chip.textContent = `${e.label} ${esText(e.state)}`;
+        if (e.note) chip.title = e.note;
+        return chip;
+      }),
+    );
+  }
 
   const ready = s.state === "ready";
   const hold = s.hold !== false;
@@ -706,6 +716,13 @@ async function readEndstops(quiet = false) {
       kind.className = "pol-kind";
       kind.textContent = entry.kind === "button" ? "кнопка" : "stepper";
       row.appendChild(kind);
+
+      if (entry.note) {
+        const note = document.createElement("span");
+        note.className = "pol-note";
+        note.textContent = entry.note;
+        row.appendChild(note);
+      }
 
       frag.appendChild(row);
     });

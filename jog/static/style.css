@@ -756,3 +756,20 @@ html { overflow: hidden; }
 /* сообщение об успехе/ошибке в конфиге */
 #drvMsg.ok { color: #9ccf62; }
 #drvMsg:not(.ok) { color: #e08a8a; }
+
+/* концевики на главной */
+.es-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.es-list .es { white-space: nowrap; }
+
+.pol-note {
+  color: #8a8784;
+  font-size: 12px;
+  flex: 1 1 auto;
+  min-width: 120px;
+}
