@@ -3,7 +3,9 @@ VNH3ASP30-E (ST, MultiPowerSO-30)
 Даташит: vnh3asp30-datasheet.pdf (в этой папке)
 Ограничения: VNH3ASP30_constrains.png
 
-ВАЖНО: vnh3sp30.pdf — другой чип (VNH3SP30). Отличия:
+На стенде: VNH3ASP30-E (подтверждено).
+
+ВАЖНО: vnh3sp30-reference.pdf — другой чип (VNH3SP30). Отличия:
   - VNH3ASP30: пин 9 = CS (датчик тока), PWM до 20 кГц;
   - VNH3SP30: пин 9 = NC, PWM до 10 кГц.
 Пины 5/6/8/10/11 (INA, ENA/DIAGA, PWM, ENB/DIAGB, INB) совпадают.
