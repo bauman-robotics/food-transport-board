@@ -30,6 +30,7 @@ tests/          pytest
 | [docs/Список_компонентов/README.md](docs/Список_компонентов/README.md) | спецификация стенда: платы, драйверы, концевики, приводы |
 | [Vref_A4988.md](docs/Список_компонентов/02_Stepper_Drivers/Vref_A4988.md) | таблица Vref → ток для A4988/HR4988 (R100), что выставлено по осям |
 | [notes_A4988.md](docs/Список_компонентов/02_Stepper_Drivers/notes_A4988.md) | распиновка модуля A4988, микрошаг, наблюдения |
+| [docs/Kicad/REVIEW.md](docs/Kicad/REVIEW.md) | ревью схемы переходной платы: находки и что проверить |
 | [docs/State.md](docs/State.md) | актуальное состояние стенда: пины, лимиты, что проверено |
 | [docs/Changelog.md](docs/Changelog.md) | журнал доработок |
 | [scripts/README.md](scripts/README.md) | скрипты и памятка по перезапускам |
