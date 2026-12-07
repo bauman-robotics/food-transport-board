@@ -661,7 +661,7 @@ async function readEndstops(quiet = false) {
       frag.appendChild(row);
     });
     box.replaceChildren(frag);
-    raw.textContent = r.raw || "—";
+    raw.textContent = (r.raw || "—") + "  ·  " + new Date().toLocaleTimeString();
     raw.classList.toggle("err", !r.ok);
   } catch (e) {
     raw.textContent = e.message;
@@ -682,6 +682,7 @@ function startEsLive() {
   if (state.esTimer) return;
   state.esTimer = setInterval(() => readEndstops(true), 500);
   esLiveBadge(true);
+  $("esRaw").textContent = "цикл: опрос каждые 0.5 с…";
   readEndstops(true);
 }
 

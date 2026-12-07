@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -1084,9 +1084,25 @@ def restart_stack() -> dict:
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 
 
+@app.middleware("http")
+async def no_store(request, call_next):
+    """Статика пульта не кешируется: правки app.js/style.css видно сразу."""
+    resp = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-store, max-age=0"
+    return resp
+
+
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(BASE / "static" / "index.html")
+def index():
+    html = (BASE / "static" / "index.html").read_text()
+    # ?v=<mtime> — гарантия, что браузер возьмёт свежие app.js/style.css
+    for name in ("style.css", "app.js"):
+        f = BASE / "static" / name
+        ver = int(f.stat().st_mtime) if f.exists() else 0
+        html = html.replace(f"/static/{name}", f"/static/{name}?v={ver}")
+    return HTMLResponse(html, headers={"Cache-Control": "no-store, max-age=0"})
 
 
 if __name__ == "__main__":
