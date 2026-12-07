@@ -1,0 +1,26 @@
+1. MKS Monster8 v1.0 		на stm32f407								
+2. HR4988SQ 		 драйвера шд. 								
+3. BTS7960 ×2 (полумосты)		Драйвера коллекторного двигателя (H-мост)			Линейный привод					
+4. VNH3ASP30					Привод конвеера		Есть выбор драйвера в конфиге. 			
+5. Контакторы 										
+	5.1 	Ось X -	Индукционный	PS2-08M33-2B21K		
+	5.2 	Ось X + Микровыключатель		
+	5.3 	Ось Y -	Микровыключатель									
+	5.4 	Ось Y +	Микровыключатель		(Есть, но не подключен)							
+	5.5 	Ось Z -	Выключатель Датчик конвеера 
+	5.6 	Ось Z +	Выключатель Датчик захвата 
+
+Linear Actuator (взят для теста)
+Model:         HY01-12-A2-155-50
+Voltage:       12VDC 50 mm 
+Load Capacity: 750 N
+V(no load):    10mm/s
+
+Ещё драйвера
+1. DM860		 драйвера шд. у заказчиков	
+2. 2D68MH		 драйвер шд есть в наличии		
+
+Ещё плата контроллера 
+6-осевой контроллер ЧПУ MacroBase STM32
+Git: https://github.com/Macrobase-tech/CNC-Software 
+Ali: https://aliexpress.ru/item/1005009920888422.html?businessType=ProductDetail&sku_id=12000050579959419&spm=a2g2l.detail.0.0&spreadType=socialShare&srcSns=sns_More&utm_medium=sharing
