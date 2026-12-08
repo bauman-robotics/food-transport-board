@@ -222,7 +222,7 @@ async function refresh() {
   }
 }
 
-async function jog(axis, sign) {
+async function jog(axis, sign, btn = null) {
   if (state.busy) return;
   if (!state.last || state.last.state !== "ready") {
     log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
@@ -233,6 +233,7 @@ async function jog(axis, sign) {
     return;
   }
   setBusy(true);
+  if (btn) btn.classList.add("green");
   const distance = sign * state.step;
   log(`G1 ${axis.toUpperCase()}${distance > 0 ? "+" : ""}${distance} @ ${state.speed} мм/с …`);
   try {
@@ -244,6 +245,7 @@ async function jog(axis, sign) {
   } catch (e) {
     log(e.message, true);
   } finally {
+    if (btn) btn.classList.remove("green");
     setBusy(false);
     await refresh();
     syncChips();
@@ -926,10 +928,10 @@ function bind() {
 
   $("moveX").addEventListener("click", () => moveAxis("x"));
   $("moveY").addEventListener("click", () => moveAxis("y"));
-  $("stepXMinus").addEventListener("click", () => jog("x", -1));
-  $("stepXPlus").addEventListener("click", () => jog("x", 1));
-  $("stepYMinus").addEventListener("click", () => jog("y", -1));
-  $("stepYPlus").addEventListener("click", () => jog("y", 1));
+  $("stepXMinus").addEventListener("click", () => jog("x", -1, $("stepXMinus")));
+  $("stepXPlus").addEventListener("click", () => jog("x", 1, $("stepXPlus")));
+  $("stepYMinus").addEventListener("click", () => jog("y", -1, $("stepYMinus")));
+  $("stepYPlus").addEventListener("click", () => jog("y", 1, $("stepYPlus")));
   $("moveXY").addEventListener("click", moveXY);
   $("actForward").addEventListener("click", () => actuator("forward"));
   $("actBack").addEventListener("click", () => actuator("back"));
