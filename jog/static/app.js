@@ -285,6 +285,49 @@ async function jog(axis, sign, btn = null) {
   }
 }
 
+
+/* --------------------------------------------- пересчёт единиц X/Y */
+
+async function loadCalibration() {
+  try {
+    const d = await api("/api/calibration");
+    const axis = ($("calAxis") && $("calAxis").value) || "x";
+    const info = (d.axes || {})[axis] || {};
+    if ($("calCurrent")) {
+      $("calCurrent").textContent = info.rotation_distance
+        ? `сейчас rotation_distance = ${info.rotation_distance}, микрошагов ${info.microsteps}`
+        : "не найдено в printer.cfg";
+    }
+  } catch (e) {
+    if ($("calCurrent")) $("calCurrent").textContent = "ошибка: " + e.message;
+  }
+}
+
+async function calibratePreview(apply = false) {
+  const axis = $("calAxis").value;
+  const commanded = Number($("calCommanded").value);
+  const measured = Number($("calMeasured").value);
+  if (!(commanded > 0) || !(measured > 0)) {
+    setMsg("calMsg", "Нужны положительные «задано» и «измерено», мм", false);
+    return;
+  }
+  try {
+    const url = apply ? "/api/calibration/apply" : "/api/calibration/preview";
+    const d = await api(url, {
+      method: "POST",
+      body: JSON.stringify({ axis, commanded, measured }),
+    });
+    const text =
+      `${axis.toUpperCase()}: rotation_distance ${d.rotation_distance} → ${d.new_rotation_distance}` +
+      ` (${d.steps_per_mm} → ${d.new_steps_per_mm} шаг/мм, поправка ×${d.correction}).` +
+      (apply ? " Записано в printer.cfg, идёт перезапуск прошивки." : "");
+    setMsg("calMsg", text, true);
+    await loadCalibration();
+  } catch (e) {
+    setMsg("calMsg", "Ошибка: " + e.message, false);
+  }
+}
+
 async function loadMoveSettings() {
   const msg = $("moveMsg");
   try {
@@ -1249,6 +1292,7 @@ function showTab(name) {
   $("tab-set").hidden = name !== "set";
   $("tab-scenario").hidden = name !== "scenario";
   if (name === "cfg" && !state.cfgLoaded) loadConfig();
+  if (name === "set") loadCalibration();
   if ((name === "scenario" || name === "set") && !scenarioState.loaded) loadScenario();
   if (name !== "set") stopEsLive();
 }
@@ -1564,6 +1608,12 @@ function bind() {
   $("loadMove").addEventListener("click", loadMoveSettings);
   $("holdOn").addEventListener("click", () => setHold(true));
   $("holdOff").addEventListener("click", () => setHold(false));
+  if ($("calPreview")) {
+    $("calPreview").addEventListener("click", () => calibratePreview(false));
+    $("calApply").addEventListener("click", () => calibratePreview(true));
+    $("calAxis").addEventListener("change", loadCalibration);
+    loadCalibration();
+  }
   if ($("scnDefaultSave")) {
     $("scnDefaultSave").addEventListener("click", saveScenarioDefault);
   }

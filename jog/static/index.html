@@ -404,6 +404,33 @@
       </div>
       <div id="moveMsg" class="log">—</div>
     </section>
+
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Пересчёт единиц (калибровка X/Y)</span>
+        <span class="cfg-path">config/printer.cfg → rotation_distance</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">Ось</span>
+        <select id="calAxis" class="sel sel-small">
+          <option value="x">X</option>
+          <option value="y">Y</option>
+        </select>
+        <span class="cfg-path" id="calCurrent">—</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">Задано</span>
+        <input id="calCommanded" type="number" step="0.5" value="20" class="num">
+        <span class="label">Измерено</span>
+        <input id="calMeasured" type="number" step="0.5" value="20" class="num">
+        <span class="label">мм</span>
+      </div>
+      <div class="cfg-actions">
+        <button id="calPreview" class="btn green" data-tip="Посчитать новый rotation_distance">Рассчитать</button>
+        <button id="calApply" class="btn" data-tip="Записать в printer.cfg и сделать FIRMWARE_RESTART">Применить к Klipper</button>
+      </div>
+      <div id="calMsg" class="log">—</div>
+    </section>
   </div>
 </main>
 </div>

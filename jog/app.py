@@ -862,6 +862,12 @@ class ScenarioRequest(BaseModel):
     steps: list[ScenarioStep]
 
 
+class CalibrationRequest(BaseModel):
+    axis: str = Field("x", pattern="^[xy]$")
+    commanded: float = Field(20.0, gt=0.0)
+    measured: float = Field(20.0, gt=0.0)
+
+
 class ScenarioDefaultRequest(BaseModel):
     default: str = Field("", pattern="^(10|[1-9])?$")
 
@@ -2197,6 +2203,101 @@ def put_scenario(req: ScenarioRequest) -> dict:
         steps.append(item)
     _save_scenario(steps)
     return {"result": "ok", "steps": steps, "path": str(SCENARIO_YAML)}
+
+
+# ------------------------------------------------- калибровка единиц X/Y
+def _stepper_values(axis: str) -> dict:
+    """Текущие параметры [stepper_x]/[stepper_y] из printer.cfg."""
+    section = f"[stepper_{axis}]"
+    out: dict[str, float] = {}
+    inside = False
+    for raw in PRINTER_CFG.read_text(errors="replace").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.startswith("[") and line.endswith("]"):
+            inside = line == section
+            continue
+        if not inside or ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        try:
+            out[key.strip()] = float(value.strip())
+        except ValueError:
+            continue
+    return out
+
+
+def _calibration_preview(axis: str, commanded: float, measured: float) -> dict:
+    if commanded <= 0 or measured <= 0:
+        raise HTTPException(400, "заданное и реальное расстояния должны быть > 0")
+    cfg = _stepper_values(axis)
+    rd = cfg.get("rotation_distance")
+    if not rd:
+        raise HTTPException(400, f"в printer.cfg нет rotation_distance для {axis}")
+    micro = cfg.get("microsteps", 16.0)
+    # 200 полных шагов на оборот — стандарт для NEMA17
+    spm_old = 200.0 * micro / rd
+    new_rd = rd * (measured / commanded)
+    spm_new = 200.0 * micro / new_rd
+    return {
+        "axis": axis,
+        "rotation_distance": round(rd, 4),
+        "microsteps": micro,
+        "steps_per_mm": round(spm_old, 3),
+        "new_rotation_distance": round(new_rd, 4),
+        "new_steps_per_mm": round(spm_new, 3),
+        "correction": round(measured / commanded, 5),
+        "commanded": commanded,
+        "measured": measured,
+        # рекомендация по новой команде, чтобы проверить: commanded * correction
+    }
+
+
+@app.get("/api/calibration")
+def get_calibration() -> dict:
+    out = {}
+    for axis in ("x", "y"):
+        cfg = _stepper_values(axis)
+        out[axis] = {
+            "rotation_distance": cfg.get("rotation_distance"),
+            "microsteps": cfg.get("microsteps"),
+            "position_max": cfg.get("position_max"),
+        }
+    return {"axes": out, "path": str(PRINTER_CFG)}
+
+
+@app.post("/api/calibration/preview")
+def calibration_preview(req: CalibrationRequest) -> dict:
+    return _calibration_preview(req.axis, req.commanded, req.measured)
+
+
+@app.post("/api/calibration/apply")
+def calibration_apply(req: CalibrationRequest) -> dict:
+    preview = _calibration_preview(req.axis, req.commanded, req.measured)
+    new_rd = preview["new_rotation_distance"]
+    lines = PRINTER_CFG.read_text().splitlines()
+    section = f"[stepper_{req.axis}]"
+    inside = False
+    changed = False
+    for i, raw in enumerate(lines):
+        stripped = raw.split("#", 1)[0].strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            inside = stripped == section
+            continue
+        if inside and stripped.startswith("rotation_distance:"):
+            comment = raw.split("#", 1)[1] if "#" in raw else ""
+            lines[i] = f"rotation_distance: {new_rd:g}" + (f"   #{comment}" if comment else "")
+            changed = True
+            break
+    if not changed:
+        raise HTTPException(400, f"не нашёл rotation_distance в {section}")
+    shutil.copy2(PRINTER_CFG, PRINTER_CFG.with_name(PRINTER_CFG.name + ".bak"))
+    PRINTER_CFG.write_text("\n".join(lines) + "\n")
+    try:
+        send_gcode("FIRMWARE_RESTART", 20.0)
+    except HTTPException:
+        pass
+    return {**preview, "result": "ok", "path": str(PRINTER_CFG)}
+
 
 
 @app.post("/api/scenario/settings")
