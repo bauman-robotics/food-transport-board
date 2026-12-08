@@ -780,6 +780,10 @@ function applyStepDefaults(step) {
   }
   if (cmd === "pause" && step.ms == null) step.ms = 1000;
   if (cmd === "cycle" && step.value == null) step.value = 1;
+  if (cmd === "wait_sensor") {
+    step.device = step.device || "conveyor";
+    if (step.ms == null) step.ms = 15000;
+  }
   if (cmd === "edge_conveyor" || cmd === "edge_actuator") step.flag = step.flag || "on";
   if (cmd === "resume_conveyor" || cmd === "resume_actuator") step.mode = step.mode || "auto";
   if (cmd === "actuator_move" || cmd === "conveyor_move") step.dir = step.dir || "forward";
@@ -791,6 +795,7 @@ const SCENARIO_GROUPS = [
   "Движение по координатам",
   "Приводы",
   "Режим «до датчика»",
+  "Датчики",
   "Служебные",
 ];
 
@@ -841,6 +846,7 @@ function stepToYaml(step) {
   add("dir", step.dir);
   add("flag", step.flag);
   add("mode", step.mode);
+  add("device", step.device);
   add("ms", step.ms);
   if (step.text) lines.push(`  text: "${String(step.text).replace(/"/g, '\\"')}"`);
   return lines.join("\n");
@@ -931,6 +937,19 @@ function renderScenarioRow(row, step, idx) {
     });
     sel.value = step.mode === "manual" ? "manual" : "auto";
     sel.addEventListener("change", () => { step.mode = sel.value; });
+    params.appendChild(sel);
+  }
+  if (fields.includes("device")) {
+    const sel = document.createElement("select");
+    sel.className = "sel sel-small";
+    [["conveyor", "конвейер"], ["actuator", "захват"]].forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = label;
+      sel.appendChild(o);
+    });
+    sel.value = step.device === "actuator" ? "actuator" : "conveyor";
+    sel.addEventListener("change", () => { step.device = sel.value; });
     params.appendChild(sel);
   }
   if (fields.includes("text")) {

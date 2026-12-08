@@ -852,6 +852,7 @@ class ScenarioStep(BaseModel):
     dir: str | None = None
     flag: str | None = None
     mode: str | None = None
+    device: str | None = None
     ms: float | None = None
     text: str | None = None
 
@@ -1902,6 +1903,11 @@ SCENARIO_CMDS: dict[str, dict] = {
     "actuator_stop": {"label": "Захват: стоп", "params": [], "group": "Приводы"},
     "conveyor_move": {"label": "Конвейер: вперёд/назад", "params": ["dir"], "group": "Приводы"},
     "conveyor_stop": {"label": "Конвейер: стоп", "params": [], "group": "Приводы"},
+    "wait_sensor": {
+        "label": "Ждать датчик",
+        "params": ["device", "ms"],
+        "group": "Датчики",
+    },
     "pause": {"label": "Пауза", "params": ["ms"], "group": "Служебные"},
     "cycle": {
         "label": "Цикл (повторов, 0 — бесконечно)",
@@ -1938,6 +1944,7 @@ def _load_scenario() -> list[dict]:
             "dir": st.get("dir"),
             "flag": st.get("flag"),
             "mode": st.get("mode"),
+            "device": st.get("device"),
             "ms": st.get("ms"),
             "text": st.get("text"),
         })
@@ -2011,6 +2018,20 @@ def _scenario_step(step: dict) -> str:
             raise HTTPException(400, "пустая G-code команда")
         send_gcode(script, 60.0)
         return "G-code: " + script.replace("\n", " ")[:60]
+    if cmd == "wait_sensor":
+        dev = "actuator" if str(step.get("device")) == "actuator" else "conveyor"
+        timeout_ms = int(_num(step.get("ms"), 0))
+        deadline = time.monotonic() + (timeout_ms / 1000.0 if timeout_ms > 0 else 0.0)
+        while True:
+            if _scenario_stop.is_set():
+                raise HTTPException(409, "сценарий остановлен")
+            if _edge_sensor_state(dev):
+                return f"датчик ({dev}) сработал"
+            if timeout_ms > 0 and time.monotonic() > deadline:
+                raise HTTPException(
+                    408, f"датчик ({dev}) не сработал за {timeout_ms} мс"
+                )
+            time.sleep(0.1)
     if cmd == "pause":
         ms = max(0, int(_num(step.get("ms"), 0)))
         end = time.monotonic() + ms / 1000.0
@@ -2121,7 +2142,8 @@ def load_scenario_slot(req: ScenarioSlotRequest) -> dict:
     if slot not in data:
         raise HTTPException(404, f"нет сценария {slot}")
     steps = [
-        {k: st.get(k) for k in ("cmd", "value", "value2", "dir", "flag", "mode", "ms", "text")}
+        {k: st.get(k) for k in ("cmd", "value", "value2", "dir", "flag", "mode",
+                                "device", "ms", "text")}
         for st in (data[slot].get("steps") or [])
         if isinstance(st, dict) and st.get("cmd") in SCENARIO_CMDS
     ]
