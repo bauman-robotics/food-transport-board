@@ -189,6 +189,8 @@ def _start_endstop_poller() -> None:
 
 
 # --- режим «движение до датчика» -------------------------------------------
+_drive = {"actuator": 0, "conveyor": 0}  # 1 = вперёд, -1 = назад, 0 = стоп
+
 _edge = {
     "enabled": False,   # режим «до датчика» включён
     "blocked": False,   # датчик сработал, лента ждёт отпускания
@@ -803,6 +805,7 @@ def status() -> dict:
                 "blocked": _edge["blocked"],
                 "sensor": _edge["sensor"],
             },
+            "drive": dict(_drive),
         }
     except HTTPException as exc:
         return {
@@ -821,6 +824,7 @@ def status() -> dict:
                 "blocked": _edge["blocked"],
                 "sensor": _edge["sensor"],
             },
+            "drive": dict(_drive),
         }
 
 
@@ -1110,8 +1114,11 @@ def actuator(req: ActuatorRequest) -> dict:
                 f"SET_PIN PIN={prefix}_pwm VALUE={1.0 - speed:.3f}",
             ]
 
+    drive_dir = 0 if is_stop else (1 if req.action == "forward" else -1)
+    _drive[device] = drive_dir
+
     if req.device == "conveyor":
-        belt_dir = 0 if is_stop else (1 if req.action == "forward" else -1)
+        belt_dir = drive_dir
         scripts.insert(
             0, f"SET_GCODE_VARIABLE MACRO=BELT_DIR VARIABLE=dir VALUE={belt_dir}"
         )

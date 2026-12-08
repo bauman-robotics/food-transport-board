@@ -169,11 +169,23 @@ function render(s) {
   $("homeXY").disabled = !ready || state.busy;
   $("stop").disabled = s.state === "offline";
 
+  const drive = s.drive || {};
+  const mark = (id, on) => {
+    const el = $(id);
+    if (el) el.classList.toggle("green", !!on);
+  };
+  mark("actForward", drive.actuator === 1);
+  mark("actBack", drive.actuator === -1);
+  mark("convForward", drive.conveyor === 1);
+  mark("convBack", drive.conveyor === -1);
+  mark("holdOn", s.hold === true);
+  mark("holdOff", s.hold === false);
+
   const edge = s.edge || {};
   if ($("convEdge")) {
     const on = !!edge.enabled;
     $("convEdge").classList.toggle("green", on);
-    $("convEdge").textContent = on ? "До датчика: вкл" : "До датчика";
+    $("convEdge").textContent = on ? "До датчика вперёд: вкл" : "До датчика вперёд";
     const lamp = $("convEdgeLamp");
     const seen = !!edge.sensor;
     lamp.textContent = seen ? "датчик: сработал" : "датчик: свободен";
