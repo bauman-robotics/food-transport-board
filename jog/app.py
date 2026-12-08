@@ -189,7 +189,12 @@ def _start_endstop_poller() -> None:
 
 
 # --- режим «движение до датчика» -------------------------------------------
-_edge = {"enabled": False, "blocked": False, "sensor": False}
+_edge = {
+    "enabled": False,   # режим «до датчика» включён
+    "blocked": False,   # датчик сработал, лента ждёт отпускания
+    "sensor": False,    # последнее состояние датчика
+    "dir": 0,           # 1 = едем вперёд, -1 = назад, 0 = стоим
+}
 
 
 def _conveyor_scripts(speed: float, run: bool) -> list[str]:
@@ -249,12 +254,14 @@ def _edge_watch() -> None:
                     pass
         elif not sensor and _edge["blocked"]:
             _edge["blocked"] = False
-            speed = _load_speeds()["conveyor"] / 100.0
-            for script in _conveyor_scripts(speed, run=True):
-                try:
-                    send_gcode(script, 3.0)
-                except HTTPException:
-                    pass
+            # возобновляем только если человек реально ехал вперёд
+            if _edge["dir"] > 0:
+                speed = _load_speeds()["conveyor"] / 100.0
+                for script in _conveyor_scripts(speed, run=True):
+                    try:
+                        send_gcode(script, 3.0)
+                    except HTTPException:
+                        pass
         time.sleep(0.25)
 
 
@@ -1072,9 +1079,14 @@ def actuator(req: ActuatorRequest) -> dict:
     for script in scripts:
         send_gcode(script, 5.0)
 
-    if is_stop and req.device == "conveyor":
-        _edge["enabled"] = False
-        _edge["blocked"] = False
+    if req.device == "conveyor":
+        if is_stop:
+            _edge["dir"] = 0
+            _edge["blocked"] = False
+        elif req.action == "forward":
+            _edge["dir"] = 1
+        else:
+            _edge["dir"] = -1
 
     if is_stop and driver != "vnh3asp30":
         # после торможения снимаем EN: мост полностью выключается
@@ -1095,20 +1107,14 @@ def actuator(req: ActuatorRequest) -> dict:
 
 @app.post("/api/conveyor/edge")
 def conveyor_edge(req: EdgeModeRequest) -> dict:
-    info = moon("/printer/info")["result"]
-    if info.get("state") != "ready":
-        raise HTTPException(409, info.get("state_message") or f"Klipper: {info.get('state')}")
+    """Только переключатель режима: движение запускают «Вперёд»/«Назад»."""
     _edge["enabled"] = bool(req.enabled)
-    _edge["blocked"] = False
-    speed = _load_speeds()["conveyor"] / 100.0
-    scripts = _conveyor_scripts(speed, run=True) if req.enabled else _conveyor_scripts(0.0, run=False)
-    for script in scripts:
-        send_gcode(script, 5.0)
+    if not req.enabled:
+        _edge["blocked"] = False
     return {
         "result": "ok",
         "enabled": _edge["enabled"],
-        "speed": speed if req.enabled else 0.0,
-        "scripts": scripts,
+        "note": "режим не запускает ленту — используй «Вперёд»/«Назад»",
     }
 
 
