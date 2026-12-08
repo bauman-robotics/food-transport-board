@@ -69,7 +69,7 @@ cd ~/projects/35_Dsh_Chipscale/food-transport-board
 |---|---|---|
 | X / Y (ШД) | PC14/PC13, PE5/PE4 | два двигателя, HR4988SQ, R100, Vref 0.5 В |
 | Z | PE1/PE0/PE2 | **мотора нет**, секция нужна Klipper |
-| Концевики | X− PA14, X+ PA13, Y− PA15, Y+ PC5, Z− PB13, Z+ PB12 | Z− «датчик конвеера», Z+ «датчик захвата» |
+| Концевики | X− PA14, X+ PA13, Y− PA15, Y+ PC5, Z− PB13, Z+ PB12 | Z− «датчик конвейера», Z+ «датчик захвата» |
 | Линейный привод | E0: PWM PB5, DIR PB4, EN PB6 | BTS7960 |
 | Конвейер | E1: PWM PD6, INA PD5, INB PD7 | VNH3ASP30 (подтяжка EN есть на модуле) |
 

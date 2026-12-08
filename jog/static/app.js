@@ -522,7 +522,7 @@ function conveyorEdge() {
 }
 
 function actuatorEdge() {
-  return toggleEdge("actuator", "Линейный привод");
+  return toggleEdge("actuator", "Захват");
 }
 
 async function saveEdgeResumeLinear() {

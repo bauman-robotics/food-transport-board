@@ -1199,3 +1199,11 @@ body {
   .pos-hold-row .pos-value { font-size: 24px; }
   .pos-hold-row .hold-note { display: none; }
 }
+
+
+/* подпись в скобках у «Движения захвата» — обычным регистром */
+.actuator-card .label .sub {
+  text-transform: none;
+  color: #8a8784;
+  font-weight: 400;
+}

@@ -45,7 +45,7 @@ y_plus:
 
 z_minus:
   label: "Z−"
-  note: "Датчик конвеера"
+  note: "Датчик конвейера"
   pin: PB13
   active_high: false
   pullup: false

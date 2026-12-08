@@ -140,33 +140,7 @@
 
   <section class="card actuator-card">
     <div class="hold-head">
-      <span class="label">Линейный привод</span>
-      <span id="actBadge" class="badge">стоп</span>
-      <span id="actEnBadge" class="badge">EN ?</span>
-    </div>
-    <div class="act-row">
-      <button id="actForward" class="btn" data-tip="Подать ШИМ на R_PWM: привод выдвигается">Вперёд</button>
-      <button id="actBack" class="btn" data-tip="Подать ШИМ на L_PWM: привод задвигается">Назад</button>
-      <button id="actStop" class="btn red" data-tip="Снять ШИМ: привод стоит (мост включён)">Стоп</button>
-    </div>
-    <div class="act-row">
-      <button id="actEnOn" class="btn green" data-tip="SET_PIN z_en=1">EN вкл</button>
-      <button id="actEnOff" class="btn" data-tip="SET_PIN z_en=0">EN выкл</button>
-    </div>
-    <div class="act-row">
-      <button id="actEdge" class="btn" data-tip="Движение до датчика захвата: стоп по срабатыванию, пуск после отпускания">До датчика вперёд</button>
-      <span id="actEdgeLamp" class="badge">датчик: —</span>
-    </div>
-    <div class="row">
-      <span class="label">Скорость</span>
-      <input id="actSpeed" type="range" min="0" max="100" step="1" value="60" title="Скважность ШИМ, %">
-      <span class="speed-val"><b id="actSpeedVal">60</b> %</span>
-    </div>
-  </section>
-
-  <section class="card actuator-card">
-    <div class="hold-head">
-      <span class="label">Движение конвеера</span>
+      <span class="label">Движение конвейера</span>
       <span id="convBadge" class="badge">стоп</span>
       <span id="convEnBadge" class="badge">EN ?</span>
     </div>
@@ -187,6 +161,32 @@
       <span class="label">Скорость</span>
       <input id="convSpeed" type="range" min="0" max="100" step="1" value="60" title="Скважность ШИМ, %">
       <span class="speed-val"><b id="convSpeedVal">60</b> %</span>
+    </div>
+  </section>
+
+  <section class="card actuator-card">
+    <div class="hold-head">
+      <span class="label">Движение захвата <span class="sub">(линейный привод)</span></span>
+      <span id="actBadge" class="badge">стоп</span>
+      <span id="actEnBadge" class="badge">EN ?</span>
+    </div>
+    <div class="act-row">
+      <button id="actForward" class="btn" data-tip="Подать ШИМ на R_PWM: привод выдвигается">Вперёд</button>
+      <button id="actBack" class="btn" data-tip="Подать ШИМ на L_PWM: привод задвигается">Назад</button>
+      <button id="actStop" class="btn red" data-tip="Снять ШИМ: привод стоит (мост включён)">Стоп</button>
+    </div>
+    <div class="act-row">
+      <button id="actEnOn" class="btn green" data-tip="SET_PIN z_en=1">EN вкл</button>
+      <button id="actEnOff" class="btn" data-tip="SET_PIN z_en=0">EN выкл</button>
+    </div>
+    <div class="act-row">
+      <button id="actEdge" class="btn" data-tip="Движение до датчика захвата: стоп по срабатыванию, пуск после отпускания">До датчика вперёд</button>
+      <span id="actEdgeLamp" class="badge">датчик: —</span>
+    </div>
+    <div class="row">
+      <span class="label">Скорость</span>
+      <input id="actSpeed" type="range" min="0" max="100" step="1" value="60" title="Скважность ШИМ, %">
+      <span class="speed-val"><b id="actSpeedVal">60</b> %</span>
     </div>
   </section>
 
