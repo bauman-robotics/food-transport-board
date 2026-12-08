@@ -1170,7 +1170,7 @@ async function pollScenario() {
 function startScenarioPoll() {
   stopScenarioPoll();
   pollScenario();
-  state.scnTimer = setInterval(pollScenario, 1500);
+  state.scnTimer = setInterval(pollScenario, 2000);
 }
 
 function stopScenarioPoll() {

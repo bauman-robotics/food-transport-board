@@ -164,7 +164,11 @@ def _endstop_poller() -> None:
     поэтому держим опрос в отдельном потоке, а API отдаёт последний снимок.
     """
     while True:
-        if _klippy_restarting.is_set() or _moving.is_set():
+        if (
+            _klippy_restarting.is_set()
+            or _moving.is_set()
+            or _scenario_running.is_set()
+        ):
             time.sleep(0.2)
             continue
         try:
@@ -372,7 +376,7 @@ def _edge_watch() -> None:
     """
     while True:
         active = [dev for dev, st in _edge.items() if st["enabled"]]
-        if not active or _moving.is_set():
+        if not active or _moving.is_set() or _scenario_running.is_set():
             time.sleep(0.2)
             continue
         for dev in active:
@@ -980,7 +984,8 @@ def status() -> dict:
     # во время движения не грузим Moonraker: опрос статуса идёт раз в 0.8 с и
     # каждый запрос может занять ~250 мс — этого хватает, чтобы каретка встала
     cached = _status_cache
-    if _moving.is_set() and cached["data"] and time.monotonic() - cached["t"] < 3.0:
+    busy = _moving.is_set() or _scenario_running.is_set()
+    if busy and cached["data"] and time.monotonic() - cached["t"] < 5.0:
         return cached["data"]
     try:
         info = moon("/printer/info")["result"]
@@ -1314,7 +1319,7 @@ def actuator(req: ActuatorRequest) -> dict:
         if not is_stop:
             # BTS7960: включаем мост
             en_on = f"SET_PIN PIN={prefix}_en VALUE=1"
-            send_gcode(en_on, 5.0)
+            send_gcode(en_on, 20.0)
             scripts.append(en_on)
         if is_stop:
             # brake: обе половины моста в 1. Но если сначала поднять DIR при
@@ -1351,7 +1356,7 @@ def actuator(req: ActuatorRequest) -> dict:
     )
 
     for script in scripts:
-        send_gcode(script, 5.0)
+        send_gcode(script, 20.0)
 
     if is_stop:
         edge_st["dir"] = 0
@@ -1365,7 +1370,7 @@ def actuator(req: ActuatorRequest) -> dict:
         # после торможения снимаем EN: мост полностью выключается
         time.sleep(0.3)
         en_off = f"SET_PIN PIN={prefix}_en VALUE=0"
-        send_gcode(en_off, 5.0)
+        send_gcode(en_off, 20.0)
         scripts.append(en_off)
 
     return {
@@ -1969,6 +1974,7 @@ class ScenarioBreak(Exception):
 
 
 _scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
+_scenario_running = threading.Event()
 _scenario_log: list[str] = []
 
 
@@ -2156,7 +2162,7 @@ def _scenario_step(step: dict) -> str:
             if timeout_ms > 0 and time.monotonic() > deadline:
                 what = "не освободился" if wait_off else "не сработал"
                 raise HTTPException(408, f"датчик ({dev}) {what} за {timeout_ms} мс")
-            time.sleep(0.1)
+            time.sleep(0.25)
     if cmd == "pause":
         ms = max(0, int(_num(step.get("ms"), 0)))
         end = time.monotonic() + ms / 1000.0
@@ -2182,6 +2188,7 @@ def _scenario_worker(steps: list[dict]) -> None:
             rounds = None if count <= 0 else count
         else:
             body.append(step)
+    _scenario_running.set()
     _scenario.update(
         state="running", index=0, total=len(body), message="", error="",
         round=0, rounds=rounds or 0,
@@ -2235,6 +2242,7 @@ def _scenario_worker(steps: list[dict]) -> None:
         _scenario.update(state="error", error=str(exc), message=text)
         _scn_log(f"ОШИБКА {text}")
     finally:
+        _scenario_running.clear()
         _scenario_stop.clear()
 
 
