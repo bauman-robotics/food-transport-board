@@ -85,6 +85,21 @@ Klipper и Moonraker на Windows не запускаются — они ост�
 `/etc/udev/rules.d/99-klipper-usb.rules` (для `1d50:614e`) и подсказывает флаг
 ядра `usbcore.autosuspend=-1`.
 
+## 9 — флаг ядра против автоприостановки USB
+
+```bash
+./scripts/9_grub_autosuspend.sh                    # только показать (флаг в /proc/cmdline)
+./scripts/9_grub_autosuspend.sh --apply            # добавить usbcore.autosuspend=-1 в GRUB
+./scripts/9_grub_autosuspend.sh --apply --reboot   # и сразу перезагрузить
+./scripts/9_grub_autosuspend.sh --revert           # убрать флаг
+```
+
+Правит `/etc/default/grub` (с бэкапом `grub.bak.<дата>`), идемпотентно: флаг
+добавляется в `GRUB_CMDLINE_LINUX` и `GRUB_CMDLINE_LINUX_DEFAULT`, дублей не
+делает; запускает `update-grub` (`grub-mkconfig`, если нет). Действует после
+перезагрузки. Дополняет `8_usb_power.sh`: тот снимает приостановку для одной
+платы, этот — для всех USB навсегда.
+
 ## 0 / 1 — супервизор
 
 ```bash
