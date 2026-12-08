@@ -5,6 +5,27 @@
 
 ---
 
+## 2025-12-08 — порядок в USB-скриптах: осталось два (7 и 8)
+
+- **Удалён `scripts/8_usb_power.sh`** (udev-правило `power/control=on` для платы):
+  в реальном случае не помог, а его полезная часть — показ `power/control`,
+  `runtime_status` и `usbcore.autosuspend` — перенесена в `7_usb_diag.sh`
+  (раздел 4 «Режим питания USB»).
+- **`scripts/9_grub_autosuspend.sh` переименован в `scripts/8_autosuspend.sh`**
+  (нумерация без дыр). Поведение то же: `--apply` / `--revert` / `--reboot`,
+  бэкап GRUB, идемпотентно.
+- `7_usb_diag.sh`: 9 разделов (добавлено питание USB), перенумерованы, подсказки
+  в конце ссылаются на `8_autosuspend.sh`.
+- `2_pult_start.sh`: подсказка при неоткрывающемся порте стала короче —
+  «чаще всего помогает `8_autosuspend.sh --apply`».
+- Документация (`scripts/README.md`, `docs/USB_serial.md`, `docs/AGENTS.md`)
+  сведена к двум скриптам.
+
+**Итого по USB:** `7_usb_diag.sh` (диагностика, `--fix`) и
+`8_autosuspend.sh` (лечение, нужна перезагрузка).
+
+---
+
 ## 2025-12-08 — в `scripts/README.md` адреса наверху
 
 - В начало `scripts/README.md` вынесен блок **«Локальные адреса после запуска»**:

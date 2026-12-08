@@ -73,51 +73,39 @@ Klipper и Moonraker на Windows не запускаются — они ост�
 
 Разбор проблемы целиком: [../docs/USB_serial.md](../docs/USB_serial.md).
 
-## 7 — диагностика USB/serial
+## 7 / 8 — USB: плата не открывается (`Errno 5`)
+
+Разбор и журнал случая: [../docs/USB_serial.md](../docs/USB_serial.md).
+
+### 7 — диагностика (ничего не меняет)
 
 ```bash
-./scripts/7_usb_diag.sh          # только читает
-./scripts/7_usb_diag.sh --fix    # + остановить brltty/ModemManager (нужен sudo)
+./scripts/7_usb_diag.sh          # устройство, /dev, кто держит, питание, службы, dmesg, открытие
+./scripts/7_usb_diag.sh --fix    # + остановить brltty/ModemManager (sudo)
 ```
 
-Когда klippy пишет `Unable to open serial port: [Errno 5]`:
-показывает устройство из `printer.cfg`, что вообще есть в `/dev`, кто держит
-порт (`fuser`/`lsof`), хвосты процессов, группу `dialout`, службы
-`brltty`/`ModemManager`, последние строки `dmesg` и пробует открыть порт
-напрямую (обычным и exclusive-режимом). В конце — список действий по каждой
-ошибке (`5 / 13 / нет устройства`).
+Печатает 9 разделов и **вердикт**: `Errno 5` при живом устройстве или «устройство
+исчезло при открытии». Раздел «Режим питания USB» показывает
+`power/control` платы и `usbcore.autosuspend` (норма — `-1`).
 
-## 8 — питание USB (автоприостановка)
+### 8 — автоприостановка USB (настоящее лечение)
 
 ```bash
-./scripts/8_usb_power.sh            # показать режим питания платы 1d50:614e
-./scripts/8_usb_power.sh --apply    # udev-правило + control=on сейчас
+./scripts/8_autosuspend.sh                    # проверить, стоит ли флаг
+./scripts/8_autosuspend.sh --apply            # + usbcore.autosuspend=-1 в GRUB
+./scripts/8_autosuspend.sh --apply --reboot   # и перезагрузить
+./scripts/8_autosuspend.sh --revert           # убрать флаг
 ```
 
-Нужен, когда `7_usb_diag.sh` показывает «порт свободен, права в порядке, но
-открытие → `Errno 5`, повторное → `Errno 2`». Автоприостановка USB (частая на
-ноутбуках) усыпляет порт, и открытие падает. Скрипт ставит
-`/etc/udev/rules.d/99-klipper-usb.rules` (для `1d50:614e`) и подсказывает флаг
-ядра `usbcore.autosuspend=-1`.
+Бэкап `/etc/default/grub.bak.<дата>`, идемпотентно, запускает `update-grub`.
+Действует **после перезагрузки**. **В реальном случае 2025-12-08 помог именно
+этот скрипт** — после ребута порт открылся.
 
-## 9 — флаг ядра против автоприостановки USB
+### Порядок, который сработал
 
-```bash
-./scripts/9_grub_autosuspend.sh                    # только показать (флаг в /proc/cmdline)
-./scripts/9_grub_autosuspend.sh --apply            # добавить usbcore.autosuspend=-1 в GRUB
-./scripts/9_grub_autosuspend.sh --apply --reboot   # и сразу перезагрузить
-./scripts/9_grub_autosuspend.sh --revert           # убрать флаг
 ```
-
-Правит `/etc/default/grub` (с бэкапом `grub.bak.<дата>`), идемпотентно: флаг
-добавляется в `GRUB_CMDLINE_LINUX` и `GRUB_CMDLINE_LINUX_DEFAULT`, дублей не
-делает; запускает `update-grub` (`grub-mkconfig`, если нет). Действует после
-перезагрузки. Дополняет `8_usb_power.sh`: тот снимает приостановку для одной
-платы, этот — для всех USB навсегда.
-
-**В реальном случае (2025-12-08) помог именно этот скрипт** + перезагрузка:
-после ребута порт открылся (`7_usb_diag.sh` → «ok обычное открытие»). См.
-[../docs/USB_serial.md](../docs/USB_serial.md).
+7_usb_diag.sh  →  8_autosuspend.sh --apply  →  перезагрузка  →  7_usb_diag.sh (ок)
+```
 
 ## 0 / 1 — супервизор
 

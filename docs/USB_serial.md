@@ -40,41 +40,26 @@
 1. устройство из `config/printer.cfg`, его наличие и на что указывает `by-id`;
 2. всё, что есть в `/dev` (`ttyACM*`, `ttyUSB*`, `/dev/serial/by-id`);
 3. кто держит порт (`fuser`, `lsof`), слушаются ли 7125/8081;
-4. хвосты процессов `klippy/moonraker/uvicorn` (после переноса проекта их бывает
+4. **режим питания USB**: `power/control`, `runtime_status` платы и
+   `usbcore.autosuspend` (норма — `-1`);
+5. хвосты процессов `klippy/moonraker/uvicorn` (после переноса проекта их бывает
    по два);
-5. группа `dialout`;
-6. службы `brltty` / `ModemManager` — они перехватывают CDC-ACM (STM32 выглядит
+6. группа `dialout`;
+7. службы `brltty` / `ModemManager` — они перехватывают CDC-ACM (STM32 выглядит
    как «модем»);
-7. `dmesg` по USB (если разрешено);
-8. **пробное открытие порта** двумя способами (обычное и `exclusive`) —
+8. `dmesg` по USB (если разрешено);
+9. **пробное открытие порта** двумя способами (обычное и `exclusive`) —
    и вердикт: «`Errno 5` при живом устройстве» / «устройство исчезло».
 
 `--fix` останавливает и убирает из автозапуска `brltty` и `ModemManager`.
 
-### `scripts/8_usb_power.sh` — питание/энергосбережение одной платы
+### `scripts/8_autosuspend.sh` — флаг ядра (настоящее лечение)
 
 ```bash
-./scripts/8_usb_power.sh            # показать power/control, autosuspend_delay_ms, runtime_status
-./scripts/8_usb_power.sh --apply    # udev-правило для 1d50:614e + control=on сейчас
-```
-
-Ставит `/etc/udev/rules.d/99-klipper-usb.rules`:
-
-```
-ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="614e",
-  TEST=="power/control", ATTR{power/control}="on"
-```
-
-Действует сразу и после переподключения кабеля. Перезагрузка не нужна.
-Минус: касается только платы Klipper, не всех USB.
-
-### `scripts/9_grub_autosuspend.sh` — флаг ядра (глобально)
-
-```bash
-./scripts/9_grub_autosuspend.sh                    # только посмотреть
-./scripts/9_grub_autosuspend.sh --apply            # + usbcore.autosuspend=-1 в GRUB
-./scripts/9_grub_autosuspend.sh --apply --reboot   # и перезагрузить
-./scripts/9_grub_autosuspend.sh --revert           # убрать флаг
+./scripts/8_autosuspend.sh                    # показать, включён ли флаг
+./scripts/8_autosuspend.sh --apply            # + usbcore.autosuspend=-1 в GRUB
+./scripts/8_autosuspend.sh --apply --reboot   # и сразу перезагрузить
+./scripts/8_autosuspend.sh --revert           # убрать флаг
 ```
 
 - бэкап `/etc/default/grub.bak.<дата>`;
@@ -82,8 +67,8 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="614e"
 - запускает `update-grub` (или `grub-mkconfig`);
 - **действует только после перезагрузки**; проверка — `cat /proc/cmdline`.
 
-Разница: `8` — точечно и сразу, `9` — глобально и после ребута. Логично делать
-сначала `8`, потом (если не помогло) `9`.
+Именно этот шаг решил проблему (2025-12-08). Режим питания платы
+(`power/control`, `runtime_status`) показывает `7_usb_diag.sh`, раздел 4.
 
 ---
 
@@ -93,20 +78,16 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="614e"
 # 1. Кто виноват и есть ли устройство
 ./scripts/7_usb_diag.sh
 
-# 2. Службы-перехватчики
-./scripts/7_usb_diag.sh --fix
-#    → переподключить USB-кабель платы
-
-# 3. Энергосбережение порта
-./scripts/8_usb_power.sh --apply
-#    → снова ./scripts/7_usb_diag.sh (раздел 8: открытие порта)
-
-# 4. Глобально, с перезагрузкой
-./scripts/9_grub_autosuspend.sh --apply
+# 2. Главное: запретить автоприостановку USB (нужна перезагрузка)
+./scripts/8_autosuspend.sh --apply
 sudo reboot
 #    после ребута: cat /proc/cmdline | grep autosuspend  → ./scripts/7_usb_diag.sh
 
-# 5. Железо
+# 3. Если не помогло — службы-перехватчики
+./scripts/7_usb_diag.sh --fix
+#    → переподключить USB-кабель платы
+
+# 4. Железо
 #    другой кабель (не зарядный), порт без hub, 24 В на Monster8,
 #    sudo dmesg -w в момент подключения
 ```
@@ -156,7 +137,7 @@ crw-rw---- 1 root dialout 166, 0   (права в порядке)
 **Сделано:** `git pull`, `6_setup_env.sh`, выключены `ModemManager`/`brltty`,
 подготовлены скрипты `7`/`8`/`9`.
 
-**Решение:** `./scripts/9_grub_autosuspend.sh --apply` + перезагрузка.
+**Решение:** `./scripts/8_autosuspend.sh --apply` + перезагрузка.
 После ребута диагностика показала:
 
 ```
@@ -167,9 +148,9 @@ ok exclusive: порт открылся и закрылся
 
 То есть причина — **USB-автоприостановка** (ядро усыпляло порт: открытие давало
 `Errno 5`, повторное — `Errno 2`, плата «исчезала»). Флаг
-`usbcore.autosuspend=-1` её отключает; udev-правило из `8_usb_power.sh` в этом
-случае само по себе не помогло, потому что ядро уже применяло общую политику
-автоприостановки к порту до срабатывания правила.
+`usbcore.autosuspend=-1` её отключает. Точечное udev-правило (`power/control=on`
+для платы) в этом случае не помогло: ядро применяло общую политику
+автоприостановки раньше правила — поэтому тот скрипт убран.
 
 Выводы, которые стоит помнить:
 
@@ -177,14 +158,16 @@ ok exclusive: порт открылся и закрылся
   кабель/питание**, а не права;
 - отключать `ModemManager`/`brltty` всё равно полезно (делает `7_usb_diag.sh --fix`),
   но это не замена флагу ядра;
-- порядок, который сработал: `7 --fix` → `9 --apply` → перезагрузка.
+- порядок, который сработал: `7_usb_diag.sh` → `8_autosuspend.sh --apply` →
+  перезагрузка (udev-правило из промежуточной версии скрипта не понадобилось —
+  скрипт `8_usb_power.sh` удалён, его проверки перенесены в `7_usb_diag.sh`).
 
 **Что проверять после перезагрузки (пригодится и в следующий раз):**
 
 ```bash
 cat /proc/cmdline | grep -o 'usbcore.autosuspend=-1'   # должен быть флаг
 cat /sys/module/usbcore/parameters/autosuspend         # ожидаем -1
-./scripts/7_usb_diag.sh                                # раздел 8: открытие порта
+./scripts/7_usb_diag.sh                                # раздел 9: открытие порта
 ./scripts/2_pult_start.sh
 ./scripts/5_board_status.sh
 ```

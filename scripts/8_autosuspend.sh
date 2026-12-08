@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Отключить автоприостановку USB через флаг ядра — для платы Klipper (STM32).
 #
-#   ./scripts/9_grub_autosuspend.sh            # показать, включён ли флаг
-#   ./scripts/9_grub_autosuspend.sh --apply    # добавить usbcore.autosuspend=-1
-#   ./scripts/9_grub_autosuspend.sh --revert   # убрать флаг
-#   ./scripts/9_grub_autosuspend.sh --apply --reboot   # сразу перезагрузить
+#   ./scripts/8_autosuspend.sh                     # показать, включён ли флаг
+#   ./scripts/8_autosuspend.sh --apply             # добавить usbcore.autosuspend=-1
+#   ./scripts/8_autosuspend.sh --apply --reboot    # и сразу перезагрузить
+#   ./scripts/8_autosuspend.sh --revert            # убрать флаг
 #
-# Нужен, когда ./scripts/7_usb_diag.sh показывает: порт свободен, права в
-# порядке, ModemManager/brltty выключены, а открытие /dev/ttyACM* даёт
-# [Errno 5] Input/output error (устройство исчезает при обращении).
+# Это РАБОЧЕЕ решение проблемы «Errno 5»: klippy не открывает /dev/ttyACM*,
+# хотя порт свободен и права в порядке (устройство исчезает при обращении).
+# Проверено на стенде 2025-12-08: после --apply + перезагрузки порт открылся.
+#
+# Диагностика до/после — ./scripts/7_usb_diag.sh, разбор — docs/USB_serial.md.
 #
 # Скрипт: делает бэкап /etc/default/grub, правит GRUB_CMDLINE_LINUX
 # (и ..._DEFAULT, если он есть, — идемпотентно), запускает update-grub.
@@ -59,8 +61,8 @@ grep -nE '^\s*GRUB_CMDLINE_LINUX' "$GRUB_FILE" | sed 's/^/  /' || echo "  стр
 if [ "$APPLY" = 0 ] && [ "$REVERT" = 0 ]; then
   echo
   echo "Ничего не менял. Применить:"
-  echo "  ./scripts/9_grub_autosuspend.sh --apply"
-  echo "  ./scripts/9_grub_autosuspend.sh --apply --reboot"
+  echo "  ./scripts/8_autosuspend.sh --apply"
+  echo "  ./scripts/8_autosuspend.sh --apply --reboot"
   exit 0
 fi
 

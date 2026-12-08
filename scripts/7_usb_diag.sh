@@ -9,6 +9,9 @@
 #
 #   ./scripts/7_usb_diag.sh --fix    # дополнительно остановить brltty/ModemManager
 #                                    # (нужен sudo; они перехватывают CDC-ACM)
+#
+# Полное решение проблемы Errno 5 — ./scripts/8_autosuspend.sh (флаг ядра).
+# Разбор: docs/USB_serial.md
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -65,11 +68,35 @@ if [ -n "${DEV:-}" ] && [ -e "$DEV" ]; then
 fi
 
 echo
-echo "=== 4. Процессы стенда (хвосты от прежних запусков) ==="
+echo "=== 4. Режим питания USB (автоприостановка) ==="
+echo "  usbcore.autosuspend = $(cat /sys/module/usbcore/parameters/autosuspend 2>/dev/null || echo '?')   (-1 = приостановка запрещена)"
+found_usb=0
+for dev in /sys/bus/usb/devices/*; do
+  [ -r "$dev/idVendor" ] || continue
+  [ "$(cat "$dev/idVendor" 2>/dev/null)" = "1d50" ] || continue
+  [ "$(cat "$dev/idProduct" 2>/dev/null)" = "614e" ] || continue
+  found_usb=1
+  echo "  плата Klipper: $dev"
+  for f in power/control power/autosuspend_delay_ms power/runtime_status; do
+    [ -r "$dev/$f" ] && echo "    $f = $(cat "$dev/$f" 2>/dev/null)"
+  done
+  [ "$(cat "$dev/power/control" 2>/dev/null)" = "auto" ] && \
+    echo "    ! автоприостановка включена (auto) — лечится ./scripts/8_autosuspend.sh --apply"
+done
+if [ "$found_usb" = 0 ]; then
+  if command -v lsusb >/dev/null 2>&1 && lsusb | grep -qi "1d50:614e"; then
+    echo "  плата есть в lsusb, но не найдена в sysfs (проверь права)"
+  else
+    echo "  плата Klipper (1d50:614e) не видна в USB"
+  fi
+fi
+
+echo
+echo "=== 5. Процессы стенда (хвосты от прежних запусков) ==="
 pgrep -af "klippy.py|moonraker.py|uvicorn jog.app" 2>/dev/null | sed 's/^/  /' || echo "  ничего не запущено"
 
 echo
-echo "=== 5. Права пользователя ==="
+echo "=== 6. Права пользователя ==="
 echo "  пользователь: $(whoami)"
 if id -nG "$(whoami)" 2>/dev/null | tr ' ' '\n' | grep -qx dialout; then
   echo "  ok  в группе dialout"
@@ -78,7 +105,7 @@ else
 fi
 
 echo
-echo "=== 6. Мешающие службы ==="
+echo "=== 7. Мешающие службы ==="
 for svc in brltty ModemManager; do
   if systemctl list-unit-files "$svc.service" >/dev/null 2>&1 && systemctl is-active --quiet "$svc" 2>/dev/null; then
     echo "  !   $svc активна — она может перехватывать CDC-ACM (CH340/STM32)"
@@ -100,7 +127,7 @@ if [ "$FIX" = "1" ]; then
 fi
 
 echo
-echo "=== 7. Последние события USB в dmesg ==="
+echo "=== 8. Последние события USB в dmesg ==="
 if dmesg >/dev/null 2>&1; then
   dmesg 2>/dev/null | grep -iE "usb|ttyACM|ttyUSB|ch34|stm32|cdc_acm" | tail -12 | sed 's/^/  /'
 else
@@ -108,7 +135,7 @@ else
 fi
 
 echo
-echo "=== 8. Пробная попытка открыть порт ==="
+echo "=== 9. Пробная попытка открыть порт ==="
 if [ -n "$SERIAL" ] && [ -x .venv/bin/python ]; then
   .venv/bin/python - "$SERIAL" <<'PY'
 import sys
@@ -146,10 +173,10 @@ echo
 echo "=== Что делать ==="
 cat <<'TXT'
   Errno 5 / Input-output error
-    · плата пропала с USB — переподключить кабель (лучше без hub), другой кабель;
-    · устройство держит прошлый klippy: ./scripts/3_pult_stop.sh  или  ./scripts/4_kill_board.sh;
-    · brltty/ModemManager перехватили порт:
-        sudo systemctl stop brltty ModemManager && sudo systemctl disable brltty
+    · автоприостановка USB (частая причина): ./scripts/8_autosuspend.sh --apply, перезагрузка;
+    · brltty/ModemManager перехватили порт: ./scripts/7_usb_diag.sh --fix;
+    · устройство держит прошлый klippy: ./scripts/3_pult_stop.sh или ./scripts/4_kill_board.sh;
+    · плата пропала с USB — другой кабель (без hub), другой порт;
     · проверить кабель по dmesg (выше): "device descriptor read/64, error -71" = плохой USB.
   Errno 13 / Permission denied
     · sudo usermod -aG dialout $USER, затем перелогиниться.

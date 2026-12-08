@@ -105,11 +105,8 @@ PYPORT
   then
     echo "  !   порт не открывается ($SERIAL)"
     echo "      это USB-проблема (Errno 5), а не права:"
-    echo "        ./scripts/7_usb_diag.sh                      # диагностика"
-    echo "        ./scripts/7_usb_diag.sh --fix                # brltty/ModemManager"
-    echo "        ./scripts/8_usb_power.sh --apply             # автоприостановка USB"
-    echo "        ./scripts/9_grub_autosuspend.sh --apply      # флаг ядра (нужна перезагрузка)"
-    echo "      подробности: docs/USB_serial.md"
+    echo "      чаще всего помогает: ./scripts/8_autosuspend.sh --apply  (+ перезагрузка)"
+    echo "      прочее: ./scripts/7_usb_diag.sh [--fix]   подробности: docs/USB_serial.md"
   fi
 fi
 
