@@ -749,7 +749,7 @@ async function setHold(enabled) {
 
 /* ----------------------------------------------------------- сценарий */
 
-const scenarioState = { steps: [], commands: {}, loaded: false };
+const scenarioState = { steps: [], commands: {}, loaded: false, library: {} };
 
 function scnDecimals(cmd) {
   return ["pause", "speed_x", "speed_y"].includes(cmd) ? 0 : 1;
@@ -907,11 +907,57 @@ async function loadScenario() {
     const d = await api("/api/scenario");
     scenarioState.commands = d.commands || {};
     scenarioState.steps = d.steps || [];
+    scenarioState.library = d.library || {};
     scenarioState.loaded = true;
+    if ($("scnLibPath") && d.library_path) $("scnLibPath").textContent = d.library_path;
+    renderScenarioSlots();
     renderScenario();
     setMsg("scnMsg", "Загружено шагов: " + scenarioState.steps.length, true);
   } catch (e) {
     setMsg("scnMsg", "Ошибка загрузки: " + e.message, false);
+  }
+}
+
+function renderScenarioSlots() {
+  const sel = $("scnSlot");
+  if (!sel) return;
+  const current = sel.value || "1";
+  sel.replaceChildren();
+  Object.entries(scenarioState.library).forEach(([slot, info]) => {
+    const o = document.createElement("option");
+    o.value = slot;
+    o.textContent = `Сценарий ${slot}: ${info.title} (${info.steps} шагов)`;
+    sel.appendChild(o);
+  });
+  if (scenarioState.library[current]) sel.value = current;
+}
+
+async function loadScenarioSlot() {
+  const slot = $("scnSlot").value;
+  try {
+    const d = await api("/api/scenario/load", {
+      method: "POST",
+      body: JSON.stringify({ slot }),
+    });
+    scenarioState.steps = d.steps || [];
+    renderScenario();
+    setMsg("scnMsg", `Загружен сценарий ${slot}: ${d.title}, шагов ${scenarioState.steps.length}`, true);
+  } catch (e) {
+    setMsg("scnMsg", "Ошибка загрузки: " + e.message, false);
+  }
+}
+
+async function saveScenarioAs(slot) {
+  try {
+    const d = await api("/api/scenario/save_as", {
+      method: "POST",
+      body: JSON.stringify({ slot, steps: scenarioState.steps }),
+    });
+    scenarioState.library[slot] = { title: d.title, steps: (d.steps || []).length };
+    renderScenarioSlots();
+    setMsg("scnMsg", `Сохранено как сценарий ${slot}: ${d.title}, шагов ${(d.steps || []).length}`, true);
+  } catch (e) {
+    setMsg("scnMsg", "Ошибка сохранения: " + e.message, false);
   }
 }
 
@@ -1301,6 +1347,10 @@ function bind() {
     $("scnSave").addEventListener("click", saveScenario);
     $("scnRun").addEventListener("click", runScenario);
     $("scnStop").addEventListener("click", stopScenario);
+    $("scnLoad").addEventListener("click", loadScenarioSlot);
+    $("scnSave1").addEventListener("click", () => saveScenarioAs("1"));
+    $("scnSave2").addEventListener("click", () => saveScenarioAs("2"));
+    $("scnSave3").addEventListener("click", () => saveScenarioAs("3"));
   }
   $("enable").addEventListener("click", enableMotion);
   $("homeX").addEventListener("click", () => homeAxis("x"));

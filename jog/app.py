@@ -859,6 +859,12 @@ class ScenarioRequest(BaseModel):
     steps: list[ScenarioStep]
 
 
+class ScenarioSlotRequest(BaseModel):
+    slot: str = Field("1", pattern="^[123]$")
+    title: str | None = None
+    steps: list[ScenarioStep] | None = None
+
+
 class EdgeModeRequest(BaseModel):
     enabled: bool
     device: str = Field("conveyor", pattern="^(conveyor|actuator)$")
@@ -1722,6 +1728,76 @@ def apply_actuators() -> dict:
 # выполняется в отдельном потоке; шаги можно прервать кнопкой «Стоп».
 
 SCENARIO_YAML = PROJECT / "config" / "scenario.yaml"
+SCENARIOS_YAML = PROJECT / "config" / "scenarios.yaml"
+
+# Три готовых сценария: их можно загрузить, поправить и сохранить обратно.
+SCENARIO_SLOTS = ("1", "2", "3")
+
+
+def _seed_scenarios() -> dict:
+    return {
+        "1": {
+            "title": "Оси: проверка хода X и Y",
+            "steps": [
+                {"cmd": "home_xy"},
+                {"cmd": "speed_x", "value": 10},
+                {"cmd": "speed_y", "value": 5},
+                {"cmd": "move_x", "value": 30},
+                {"cmd": "pause", "ms": 500},
+                {"cmd": "move_x", "value": 45},
+                {"cmd": "pause", "ms": 500},
+                {"cmd": "move_y", "value": 10},
+                {"cmd": "pause", "ms": 500},
+                {"cmd": "move_x", "value": 30},
+                {"cmd": "cycle", "value": 1},
+            ],
+        },
+        "2": {
+            "title": "Конвейер: движение до датчика",
+            "steps": [
+                {"cmd": "edge_conveyor", "flag": "on"},
+                {"cmd": "conveyor_move", "dir": "forward"},
+                {"cmd": "pause", "ms": 5000},
+                {"cmd": "conveyor_stop"},
+                {"cmd": "edge_conveyor", "flag": "off"},
+                {"cmd": "cycle", "value": 1},
+            ],
+        },
+        "3": {
+            "title": "Захват: движение до датчика",
+            "steps": [
+                {"cmd": "edge_actuator", "flag": "on"},
+                {"cmd": "actuator_move", "dir": "forward"},
+                {"cmd": "pause", "ms": 3000},
+                {"cmd": "actuator_move", "dir": "back"},
+                {"cmd": "actuator_stop"},
+                {"cmd": "edge_actuator", "flag": "off"},
+                {"cmd": "cycle", "value": 1},
+            ],
+        },
+    }
+
+
+def _load_scenarios() -> dict:
+    try:
+        raw = yaml.safe_load(SCENARIOS_YAML.read_text()) or {}
+    except (OSError, yaml.YAMLError):
+        raw = {}
+    data = raw.get("scenarios") if isinstance(raw, dict) else None
+    if not isinstance(data, dict) or not data:
+        data = _seed_scenarios()
+        _save_scenarios(data)
+    return data
+
+
+def _save_scenarios(data: dict) -> None:
+    SCENARIOS_YAML.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SCENARIOS_YAML.with_suffix(".yaml.tmp")
+    tmp.write_text(
+        yaml.safe_dump({"scenarios": data}, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    tmp.replace(SCENARIOS_YAML)
 
 SCENARIO_CMDS: dict[str, dict] = {
     "home_x": {"label": "Домой X", "params": []},
@@ -1737,7 +1813,9 @@ SCENARIO_CMDS: dict[str, dict] = {
     "resume_conveyor": {"label": "После датчика — конвейер", "params": ["mode"]},
     "resume_actuator": {"label": "После датчика — захват", "params": ["mode"]},
     "actuator_move": {"label": "Захват: вперёд/назад", "params": ["dir"]},
+    "actuator_stop": {"label": "Захват: стоп", "params": []},
     "conveyor_move": {"label": "Конвейер: вперёд/назад", "params": ["dir"]},
+    "conveyor_stop": {"label": "Конвейер: стоп", "params": []},
     "pause": {"label": "Пауза", "params": ["ms"]},
     "cycle": {
         "label": "Цикл (повторов, 0 — бесконечно)",
@@ -1834,6 +1912,10 @@ def _scenario_step(step: dict) -> str:
         speed = _scenario_speed["x"] / 100.0 if dev == "conveyor" else 0.15
         actuator(ActuatorRequest(device=dev, action=direction, speed=speed))
         return f"{dev}: {direction}"
+    if cmd in ("actuator_stop", "conveyor_stop"):
+        dev = "actuator" if cmd == "actuator_stop" else "conveyor"
+        actuator(ActuatorRequest(device=dev, action="stop", speed=0))
+        return f"{dev}: стоп"
     if cmd == "pause":
         ms = max(0, int(_num(step.get("ms"), 0)))
         end = time.monotonic() + ms / 1000.0
@@ -1903,6 +1985,13 @@ def get_scenario() -> dict:
         "speed": dict(_scenario_speed),
         "status": dict(_scenario),
         "path": str(SCENARIO_YAML),
+        "library": {
+            slot: {"title": item.get("title", f"Сценарий {slot}"),
+                   "steps": len(item.get("steps") or [])}
+            for slot, item in _load_scenarios().items()
+        },
+        "library_path": str(SCENARIOS_YAML),
+        "slots": list(SCENARIO_SLOTS),
     }
 
 
@@ -1916,6 +2005,54 @@ def put_scenario(req: ScenarioRequest) -> dict:
         steps.append(item)
     _save_scenario(steps)
     return {"result": "ok", "steps": steps, "path": str(SCENARIO_YAML)}
+
+
+@app.post("/api/scenario/load")
+def load_scenario_slot(req: ScenarioSlotRequest) -> dict:
+    data = _load_scenarios()
+    slot = str(req.slot)
+    if slot not in data:
+        raise HTTPException(404, f"нет сценария {slot}")
+    steps = [
+        {k: st.get(k) for k in ("cmd", "value", "value2", "dir", "flag", "mode", "ms")}
+        for st in (data[slot].get("steps") or [])
+        if isinstance(st, dict) and st.get("cmd") in SCENARIO_CMDS
+    ]
+    _save_scenario(steps)
+    return {
+        "result": "ok",
+        "slot": slot,
+        "title": data[slot].get("title", f"Сценарий {slot}"),
+        "steps": steps,
+        "path": str(SCENARIO_YAML),
+    }
+
+
+@app.post("/api/scenario/save_as")
+def save_scenario_slot(req: ScenarioSlotRequest) -> dict:
+    data = _load_scenarios()
+    slot = str(req.slot)
+    if slot not in SCENARIO_SLOTS:
+        raise HTTPException(400, f"слот должен быть одним из {list(SCENARIO_SLOTS)}")
+    steps = [
+        st.model_dump() for st in (req.steps or [])
+        if st.cmd in SCENARIO_CMDS
+    ]
+    if not steps and not req.steps:
+        steps = _load_scenario()
+    data[slot] = {
+        "title": req.title or data.get(slot, {}).get("title") or f"Сценарий {slot}",
+        "steps": steps,
+    }
+    _save_scenarios(data)
+    _save_scenario(_load_scenario() if not req.steps else steps)
+    return {
+        "result": "ok",
+        "slot": slot,
+        "title": data[slot]["title"],
+        "steps": steps,
+        "path": str(SCENARIOS_YAML),
+    }
 
 
 @app.post("/api/scenario/run")

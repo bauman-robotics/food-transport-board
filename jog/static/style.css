@@ -896,3 +896,15 @@ html { overflow: hidden; }
   margin-left: auto;
   flex: 0 0 auto;
 }
+
+
+/* --- сценарий: библиотека --- */
+.scenario-slotbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.sel-small { min-width: 170px; }
