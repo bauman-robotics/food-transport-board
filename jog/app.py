@@ -1951,7 +1951,7 @@ SCENARIO_CMDS: dict[str, dict] = {
         "group": "Служебные",
     },
     "break": {
-        "label": "Завершить цикл",
+        "label": "Завершить сценарий (стоп)",
         "params": [],
         "group": "Служебные",
     },
@@ -2221,7 +2221,10 @@ def _scenario_worker(steps: list[dict]) -> None:
             _scenario.update(state="idle", message=f"сценарий выполнен: кругов {round_no}")
             _scn_log(f"готово: кругов {round_no}")
     except ScenarioBreak:
-        _scn_log("завершено командой «Завершить цикл»")
+        _scn_log(
+            "остановлено командой «Завершить сценарий» "
+            f"на круге {_scenario.get('round', 1)}"
+        )
         _scenario.update(
             state="idle",
             message=f"завершено командой «Завершить цикл» (круг {_scenario.get('round', 1)})",
