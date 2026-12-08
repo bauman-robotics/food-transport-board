@@ -908,3 +908,24 @@ html { overflow: hidden; }
 }
 
 .sel-small { min-width: 170px; }
+
+
+/* --- сценарий: инструменты строки --- */
+.scenario-tools {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.btn.scenario-mini {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.scn-text {
+  width: 420px;
+  min-width: 220px;
+}

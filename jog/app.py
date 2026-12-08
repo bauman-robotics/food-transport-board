@@ -853,6 +853,7 @@ class ScenarioStep(BaseModel):
     flag: str | None = None
     mode: str | None = None
     ms: float | None = None
+    text: str | None = None
 
 
 class ScenarioRequest(BaseModel):
@@ -1821,6 +1822,7 @@ SCENARIO_CMDS: dict[str, dict] = {
         "label": "Цикл (повторов, 0 — бесконечно)",
         "params": ["value"],
     },
+    "gcode": {"label": "G-code команда", "params": ["text"]},
 }
 
 _scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
@@ -1851,6 +1853,7 @@ def _load_scenario() -> list[dict]:
             "flag": st.get("flag"),
             "mode": st.get("mode"),
             "ms": st.get("ms"),
+            "text": st.get("text"),
         })
     return out
 
@@ -1916,6 +1919,12 @@ def _scenario_step(step: dict) -> str:
         dev = "actuator" if cmd == "actuator_stop" else "conveyor"
         actuator(ActuatorRequest(device=dev, action="stop", speed=0))
         return f"{dev}: стоп"
+    if cmd == "gcode":
+        script = str(step.get("text") or "").strip()
+        if not script:
+            raise HTTPException(400, "пустая G-code команда")
+        send_gcode(script, 60.0)
+        return "G-code: " + script.replace("\n", " ")[:60]
     if cmd == "pause":
         ms = max(0, int(_num(step.get("ms"), 0)))
         end = time.monotonic() + ms / 1000.0
@@ -2014,7 +2023,7 @@ def load_scenario_slot(req: ScenarioSlotRequest) -> dict:
     if slot not in data:
         raise HTTPException(404, f"нет сценария {slot}")
     steps = [
-        {k: st.get(k) for k in ("cmd", "value", "value2", "dir", "flag", "mode", "ms")}
+        {k: st.get(k) for k in ("cmd", "value", "value2", "dir", "flag", "mode", "ms", "text")}
         for st in (data[slot].get("steps") or [])
         if isinstance(st, dict) and st.get("cmd") in SCENARIO_CMDS
     ]

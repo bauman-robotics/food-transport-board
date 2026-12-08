@@ -867,12 +867,50 @@ function renderScenarioRow(row, step, idx) {
     sel.addEventListener("change", () => { step.mode = sel.value; });
     params.appendChild(sel);
   }
+  if (fields.includes("text")) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "num scn-text";
+    input.placeholder = "например: G28 X или SET_PIN PIN=z_en VALUE=1";
+    input.value = step.text || "";
+    input.addEventListener("input", () => { step.text = input.value; });
+    params.appendChild(input);
+  }
   if (fields.includes("ms")) {
     const input = numberInput(step.ms, 10, "мс");
     input.addEventListener("input", () => { step.ms = Number(input.value); });
     params.appendChild(input);
   }
   row.appendChild(params);
+
+  const tools = document.createElement("div");
+  tools.className = "scenario-tools";
+
+  const insert = document.createElement("button");
+  insert.className = "btn scenario-mini";
+  insert.textContent = "+";
+  insert.title = "Вставить шаг после этого";
+  insert.addEventListener("click", () => {
+    const fresh = { cmd: "pause", ms: 500 };
+    applyStepDefaults(fresh);
+    scenarioState.steps.splice(idx + 1, 0, fresh);
+    renderScenario();
+  });
+  tools.appendChild(insert);
+
+  const up = document.createElement("button");
+  up.className = "btn scenario-mini";
+  up.textContent = "↑";
+  up.title = "Переместить шаг выше";
+  up.disabled = idx === 0;
+  up.addEventListener("click", () => {
+    const [item] = scenarioState.steps.splice(idx, 1);
+    scenarioState.steps.splice(idx - 1, 0, item);
+    renderScenario();
+  });
+  tools.appendChild(up);
+
+  row.appendChild(tools);
 
   const del = document.createElement("button");
   del.className = "btn red scenario-del";
@@ -930,6 +968,16 @@ function renderScenarioSlots() {
     sel.appendChild(o);
   });
   if (scenarioState.library[current]) sel.value = current;
+}
+
+async function copyScenarioPath() {
+  const path = ($("scnLibPath") && $("scnLibPath").textContent) || "config/scenarios.yaml";
+  try {
+    await navigator.clipboard.writeText(path);
+    setMsg("scnMsg", "Путь скопирован: " + path, true);
+  } catch (e) {
+    setMsg("scnMsg", "Не удалось скопировать автоматически, путь: " + path, false);
+  }
 }
 
 async function loadScenarioSlot() {
@@ -1348,6 +1396,7 @@ function bind() {
     $("scnRun").addEventListener("click", runScenario);
     $("scnStop").addEventListener("click", stopScenario);
     $("scnLoad").addEventListener("click", loadScenarioSlot);
+    if ($("scnCopyPath")) $("scnCopyPath").addEventListener("click", copyScenarioPath);
     $("scnSave1").addEventListener("click", () => saveScenarioAs("1"));
     $("scnSave2").addEventListener("click", () => saveScenarioAs("2"));
     $("scnSave3").addEventListener("click", () => saveScenarioAs("3"));
