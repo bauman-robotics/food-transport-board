@@ -770,14 +770,31 @@ function applyStepDefaults(step) {
   if (cmd === "actuator_move" || cmd === "conveyor_move") step.dir = step.dir || "forward";
 }
 
+const SCENARIO_GROUPS = [
+  "Домой",
+  "Скорости",
+  "Движение по координатам",
+  "Приводы",
+  "Режим «до датчика»",
+  "Служебные",
+];
+
 function scenarioSelect(row, step, idx) {
   const sel = document.createElement("select");
   sel.className = "sel";
-  Object.entries(scenarioState.commands).forEach(([key, info]) => {
-    const opt = document.createElement("option");
-    opt.value = key;
-    opt.textContent = info.label;
-    sel.appendChild(opt);
+  const entries = Object.entries(scenarioState.commands);
+  SCENARIO_GROUPS.forEach((groupName) => {
+    const inGroup = entries.filter(([, info]) => (info.group || "Служебные") === groupName);
+    if (!inGroup.length) return;
+    const grp = document.createElement("optgroup");
+    grp.label = groupName;
+    inGroup.forEach(([key, info]) => {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = info.label;
+      grp.appendChild(opt);
+    });
+    sel.appendChild(grp);
   });
   sel.value = step.cmd;
   sel.addEventListener("change", () => {
