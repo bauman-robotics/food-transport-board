@@ -878,6 +878,7 @@ class ScenarioSlotRequest(BaseModel):
     slot: str = Field("1", min_length=1, max_length=40)
     title: str | None = None
     steps: list[ScenarioStep] | None = None
+    save: bool = True   # false — только показать, не трогая current.yaml
 
 
 class EdgeModeRequest(BaseModel):
@@ -1861,18 +1862,11 @@ def _migrate_scenarios() -> None:
 
 
 def _open_default_scenario() -> bool:
-    """Открывать ли на старте сценарий «по умолчанию» вместо рабочей копии.
-
-    Если рабочую копию сохраняли позже, чем слот по умолчанию, показываем её —
-    иначе после перезагрузки страницы терялись бы свежие правки и комментарии.
-    """
+    """Открывать ли на старте сценарий «по умолчанию» (из «Настройки»)."""
     default = _load_scenario_default()
     if not default:
         return False
-    try:
-        return _slot_file(default).stat().st_mtime >= SCENARIO_YAML.stat().st_mtime
-    except OSError:
-        return True
+    return _slot_file(default).exists()
 
 
 def _load_scenarios() -> dict:
@@ -2398,12 +2392,14 @@ def load_scenario_slot(req: ScenarioSlotRequest) -> dict:
         for st in (data[slot].get("steps") or [])
         if isinstance(st, dict) and st.get("cmd") in SCENARIO_CMDS
     ]
-    _save_scenario(steps)
+    if req.save:
+        _save_scenario(steps)
     return {
         "result": "ok",
         "slot": slot,
         "title": data[slot].get("title", f"Сценарий {slot}"),
         "steps": steps,
+        "saved": req.save,
         "path": str(SCENARIO_YAML),
     }
 

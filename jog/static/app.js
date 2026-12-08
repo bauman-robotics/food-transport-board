@@ -1195,9 +1195,11 @@ async function loadScenario() {
     if ($("scnDefault")) $("scnDefault").value = scenarioState.defaultSlot || "";
     if (!scenarioState.appliedDefault && scenarioState.openDefault && scenarioState.defaultSlot) {
       scenarioState.appliedDefault = true;
-      await loadScenarioSlot(scenarioState.defaultSlot, true);
+      // показываем сценарий по умолчанию, НЕ перезаписывая рабочую копию
+      await loadScenarioSlot(scenarioState.defaultSlot, true, false);
       return;
     }
+    if ($("scnSlot")) $("scnSlot").value = "__current__";
     scenarioState.appliedDefault = true;
     setMsg("scnMsg", "Загружено шагов: " + scenarioState.steps.length, true);
     renderScenarioLog(d.log || []);
@@ -1252,7 +1254,11 @@ function renderScenarioSlots() {
       : `Сценарий ${slot}: пусто`;
     sel.appendChild(o);
   });
-  if (scenarioState.slots.includes(current)) sel.value = current;
+  const cur = document.createElement("option");
+  cur.value = "__current__";
+  cur.textContent = "рабочая копия (current.yaml)";
+  sel.appendChild(cur);
+  if (current === "__current__" || scenarioState.slots.includes(current)) sel.value = current;
 }
 
 async function saveScenarioDefault() {
@@ -1300,12 +1306,24 @@ async function copyScenarioPath() {
   }
 }
 
-async function loadScenarioSlot(slotArg, quiet = false) {
+async function loadScenarioSlot(slotArg, quiet = false, save = true) {
   const slot = slotArg || $("scnSlot").value;
+  if (slot === "__current__") {
+    try {
+      const d = await api("/api/scenario");
+      scenarioState.steps = d.steps || [];
+      renderScenario();
+      scenarioState.dirty = false;
+      setMsg("scnMsg", `Рабочая копия: шагов ${scenarioState.steps.length}`, true);
+    } catch (e) {
+      setMsg("scnMsg", "Ошибка: " + e.message, false);
+    }
+    return;
+  }
   try {
     const d = await api("/api/scenario/load", {
       method: "POST",
-      body: JSON.stringify({ slot }),
+      body: JSON.stringify({ slot, save }),
     });
     scenarioState.steps = d.steps || [];
     if ($("scnSlot")) $("scnSlot").value = slot;
