@@ -201,29 +201,6 @@ def _own_port() -> int | None:
     return None
 
 
-def _other_pults() -> list[int]:
-    """PID других процессов пульта (кроме текущего)."""
-    me = os.getpid()
-    found: list[int] = []
-    proc = Path("/proc")
-    if not proc.exists():
-        return found
-    for entry in proc.iterdir():
-        if not entry.name.isdigit():
-            continue
-        pid = int(entry.name)
-        if pid == me:
-            continue
-        try:
-            raw = (entry / "cmdline").read_bytes()
-        except OSError:
-            continue
-        cmd = raw.replace(b"\x00", b" ").decode("utf-8", "ignore")
-        if "uvicorn" in cmd and "jog.app:app" in cmd:
-            found.append(pid)
-    return found
-
-
 POLL_ENABLED = True
 
 
@@ -269,15 +246,6 @@ def _start_endstop_poller() -> None:
     if os.environ.get("JOG_NO_POLL") == "1":
         POLL_ENABLED = False
         print("[jog] опрос Moonraker отключён: JOG_NO_POLL=1")
-        return
-    others = [] if os.environ.get("JOG_ALLOW_MULTI") == "1" else _other_pults()
-    if others:
-        POLL_ENABLED = False
-        print(
-            f"[jog] ВНИМАНИЕ: уже работает другой пульт (pid {others}) — "
-            "опрос Moonraker в этой копии отключён, чтобы не тормозить Klipper. "
-            "Для тестов запускай с JOG_NO_POLL=1"
-        )
         return
     threading.Thread(target=_endstop_poller, daemon=True).start()
     threading.Thread(target=_edge_watch, daemon=True).start()
@@ -333,6 +301,23 @@ def _run_move(deltas, speed_mms: float) -> dict:
 # Режим «до датчика» — у каждого привода свой датчик:
 #   конвейер — z_minus (у края ленты), линейный — z_plus (в захвате)
 EDGE_SENSORS = {"conveyor": "z_minus", "actuator": "z_plus"}
+# Где читать состояние: z_plus — это концевик stepper_z (PB12), не gcode_button
+EDGE_SENSOR_STEPPER = {"actuator": "stepper_z"}
+
+
+def _edge_sensor_state(device: str) -> bool | None:
+    """True/False — состояние датчика привода, None — нет ответа от Klipper."""
+    try:
+        if device in EDGE_SENSOR_STEPPER:
+            st = moon("/printer/query_endstops/status", timeout=3.0)["result"]
+            return st.get(EDGE_SENSOR_STEPPER[device]) in ("TRIGGERED", True, "triggered")
+        macro = EDGE_SENSORS[device]
+        st = moon(
+            f"/printer/objects/query?gcode_macro%20{macro}=state", timeout=3.0
+        )["result"]["status"]
+        return bool(st.get(f"gcode_macro {macro}", {}).get("state"))
+    except (HTTPException, KeyError, TypeError):
+        return None
 _edge = {
     dev: {"enabled": False, "blocked": False, "sensor": False, "dir": 0}
     for dev in EDGE_SENSORS
@@ -386,19 +371,11 @@ def _edge_watch() -> None:
         if not active or _moving.is_set():
             time.sleep(0.2)
             continue
-        try:
-            names = "&".join(
-                f"gcode_macro%20{EDGE_SENSORS[dev]}=state" for dev in active
-            )
-            status = moon(
-                f"/printer/objects/query?{names}", timeout=3.0
-            )["result"]["status"]
-        except (HTTPException, KeyError, TypeError):
-            time.sleep(0.3)
-            continue
         for dev in active:
+            sensor = _edge_sensor_state(dev)
+            if sensor is None:
+                continue
             st = _edge[dev]
-            sensor = bool((status.get(f"gcode_macro {EDGE_SENSORS[dev]}") or {}).get("state"))
             st["sensor"] = sensor
             # Стоп/блокировка — только при движении вперёд: назад привод
             # уходит от датчика и должен его освободить.
@@ -1250,19 +1227,12 @@ def actuator(req: ActuatorRequest) -> dict:
 
     edge_dev = "conveyor" if req.device == "conveyor" else "actuator"
     edge_st = _edge[edge_dev]
-    sensor_macro = EDGE_SENSORS[edge_dev]
 
     # В режиме «до датчика» нельзя пускать привод, если датчик уже сработал:
     # klippy реагирует только по фронту, и старт «сквозь» датчик увёл бы
     # коробку (или вилку) дальше, чем нужно.
     if req.action == "forward" and speed > 0.0 and edge_st["enabled"]:
-        try:
-            st = moon(
-                f"/printer/objects/query?gcode_macro%20{sensor_macro}=state", timeout=3.0
-            )["result"]["status"]
-            sensor_on = bool(st.get(f"gcode_macro {sensor_macro}", {}).get("state"))
-        except (HTTPException, KeyError, TypeError):
-            sensor_on = False
+        sensor_on = bool(_edge_sensor_state(edge_dev))
         edge_st["sensor"] = sensor_on
         if sensor_on:
             edge_st["blocked"] = True
