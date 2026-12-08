@@ -962,8 +962,11 @@ def status() -> dict:
         entries = _entries_from(_query_endstop_states(), button_states)
         by_key = {e["key"]: e["state"] for e in entries}
         # лампы «до датчика» обновляются и без режима (из общего опроса)
+        def _sensor_on(state):
+            return state in ("TRIGGERED", "нажат")
+
         for dev, macro in EDGE_SENSORS.items():
-            _edge[dev]["sensor"] = by_key.get(macro) == "нажат"
+            _edge[dev]["sensor"] = _sensor_on(by_key.get(macro))
         endstops = {
             "x_min": by_key.get("x_minus", "—"),
             "x_plus": by_key.get("x_plus", "—"),
