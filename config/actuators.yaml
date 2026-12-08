@@ -14,3 +14,6 @@ conveyor: vnh3asp30
 speed_linear: 15
 speed_conveyor: 15
 edge_resume: manual
+# После освобождения датчика в режиме «до датчика» (линейный привод):
+# auto — ехать дальше, manual — ждать команды.
+edge_resume_linear: auto

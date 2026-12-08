@@ -159,6 +159,7 @@ function render(s) {
   $("convBack").disabled = !ready || state.busy;
   $("convStop").disabled = !ready || state.busy;
   $("convEdge").disabled = !ready || state.busy;
+  if ($("actEdge")) $("actEdge").disabled = !ready || state.busy;
   $("actEnOn").disabled = !ready || state.busy;
   $("actEnOff").disabled = !ready || state.busy;
   $("convEnOn").disabled = !ready || state.busy;
@@ -190,15 +191,23 @@ function render(s) {
   mark("enable", homedStr.includes("x") && homedStr.includes("y"));
 
   const edge = s.edge || {};
-  if ($("convEdge")) {
-    const on = !!edge.enabled;
-    $("convEdge").classList.toggle("green", on);
-    $("convEdge").textContent = on ? "До датчика вперёд: вкл" : "До датчика вперёд";
-    const lamp = $("convEdgeLamp");
-    const seen = !!edge.sensor;
-    lamp.textContent = seen ? "датчик: сработал" : "датчик: свободен";
-    lamp.className = "badge " + (seen ? "" : "ready");
-  }
+  const edgeView = (btnId, lampId, st) => {
+    const btn = $(btnId);
+    const lamp = $(lampId);
+    const info = st || {};
+    if (btn) {
+      const on = !!info.enabled;
+      btn.classList.toggle("green", on);
+      btn.textContent = on ? "До датчика вперёд: вкл" : "До датчика вперёд";
+    }
+    if (lamp) {
+      const seen = !!info.sensor;
+      lamp.textContent = seen ? "датчик: сработал" : "датчик: свободен";
+      lamp.className = "badge " + (seen ? "" : "ready");
+    }
+  };
+  edgeView("convEdge", "convEdgeLamp", edge.conveyor);
+  edgeView("actEdge", "actEdgeLamp", edge.actuator);
 
   const drv = (s.drivers) || {};
   const vnhLinear = drv.linear === "vnh3asp30";
@@ -415,6 +424,9 @@ async function loadActuators() {
     $("drvLinear").value = d.linear;
     $("drvConveyor").value = d.conveyor;
     if ($("edgeResume") && d.edge_resume) $("edgeResume").value = d.edge_resume;
+    if ($("edgeResumeLinear") && d.edge_resume_linear) {
+      $("edgeResumeLinear").value = d.edge_resume_linear;
+    }
     if (d.speed_linear !== undefined) {
       $("setSpeedLinear").value = d.speed_linear;
       $("setSpeedConveyor").value = d.speed_conveyor;
@@ -475,25 +487,51 @@ function renderDriverHints() {
   if (note.length) setMsg("drvMsg", note.join("; ") + ".", false);
 }
 
-async function conveyorEdge() {
+async function toggleEdge(device, title) {
   if (state.busy) return;
   if (!state.last || state.last.state !== "ready") {
     log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
     return;
   }
-  const enabled = !(state.last.edge && state.last.edge.enabled);
+  const cur = (state.last.edge || {})[device] || {};
+  const enabled = !cur.enabled;
   setBusy(true);
   try {
-    const r = await api("/api/conveyor/edge", {
+    const r = await api("/api/edge", {
       method: "POST",
-      body: JSON.stringify({ enabled }),
+      body: JSON.stringify({ device, enabled }),
     });
-    log(`Конвейер: режим «до датчика» ${r.enabled ? "включён" : "выключен"}`);
+    log(`${title}: режим «до датчика» ${r.enabled ? "включён" : "выключен"}`);
   } catch (e) {
     log(e.message, true);
   } finally {
     setBusy(false);
     await refresh();
+  }
+}
+
+function conveyorEdge() {
+  return toggleEdge("conveyor", "Конвейер");
+}
+
+function actuatorEdge() {
+  return toggleEdge("actuator", "Линейный привод");
+}
+
+async function saveEdgeResumeLinear() {
+  try {
+    const mode = $("edgeResumeLinear").value;
+    const d = await api("/api/actuators", {
+      method: "PUT",
+      body: JSON.stringify({ edge_resume_linear: mode }),
+    });
+    setMsg(
+      "edgeMsgLinear",
+      `ОК, сохранено: после датчика — ${d.edge_resume_linear === "auto" ? "ехать автоматически" : "ждать команды"}.`,
+      true,
+    );
+  } catch (e) {
+    setMsg("edgeMsgLinear", "Ошибка: " + e.message, false);
   }
 }
 
@@ -1025,6 +1063,7 @@ function bind() {
   $("actEnOn").addEventListener("click", () => setEn("actuator", true));
   $("actEnOff").addEventListener("click", () => setEn("actuator", false));
   $("convEdge").addEventListener("click", conveyorEdge);
+  if ($("actEdge")) $("actEdge").addEventListener("click", actuatorEdge);
   $("convEnOn").addEventListener("click", () => setEn("conveyor", true));
   $("convEnOff").addEventListener("click", () => setEn("conveyor", false));
   $("drvSave").addEventListener("click", saveActuators);
@@ -1033,6 +1072,7 @@ function bind() {
   $("drvLinear").addEventListener("change", renderDriverHints);
   $("drvConveyor").addEventListener("change", renderDriverHints);
   $("edgeSave").addEventListener("click", saveEdgeResume);
+  if ($("edgeSaveLinear")) $("edgeSaveLinear").addEventListener("click", saveEdgeResumeLinear);
   $("saveSpeeds").addEventListener("click", saveSpeeds);
   $("loadSpeeds").addEventListener("click", loadSpeeds);
   $("logClear").addEventListener("click", logClear);

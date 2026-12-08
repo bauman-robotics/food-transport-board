@@ -157,6 +157,10 @@
       <button id="actEnOn" class="btn green" data-tip="SET_PIN z_en=1">EN вкл</button>
       <button id="actEnOff" class="btn" data-tip="SET_PIN z_en=0">EN выкл</button>
     </div>
+    <div class="act-row">
+      <button id="actEdge" class="btn" data-tip="Движение до датчика захвата: стоп по срабатыванию, пуск после отпускания">До датчика вперёд</button>
+      <span id="actEdgeLamp" class="badge">датчик: —</span>
+    </div>
     <div class="row">
       <span class="label">Скорость</span>
       <input id="actSpeed" type="range" min="0" max="100" step="1" value="60" title="Скважность ШИМ, %">
@@ -269,6 +273,25 @@
         <button id="edgeSave" class="btn green" data-tip="Записать в config/actuators.yaml">Сохранить в конфиг</button>
       </div>
       <div id="edgeMsg" class="log">—</div>
+    </section>
+
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Привод: до датчика</span>
+        <span class="cfg-path">config/actuators.yaml</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">После датчика</span>
+        <select id="edgeResumeLinear" class="sel" data-tip="Что делать, когда датчик захвата освободился">
+          <option value="auto">ехать дальше автоматически</option>
+          <option value="manual">ждать команды (Вперёд)</option>
+        </select>
+        <span class="cfg-path">edge_resume_linear</span>
+      </div>
+      <div class="cfg-actions">
+        <button id="edgeSaveLinear" class="btn green" data-tip="Записать в config/actuators.yaml">Сохранить в конфиг</button>
+      </div>
+      <div id="edgeMsgLinear" class="log">—</div>
     </section>
   </div>
 

@@ -330,19 +330,22 @@ def _run_move(deltas, speed_mms: float) -> dict:
     }
 
 
+# Режим «до датчика» — у каждого привода свой датчик:
+#   конвейер — z_minus (у края ленты), линейный — z_plus (в захвате)
+EDGE_SENSORS = {"conveyor": "z_minus", "actuator": "z_plus"}
 _edge = {
-    "enabled": False,   # режим «до датчика» включён
-    "blocked": False,   # датчик сработал, лента ждёт отпускания
-    "sensor": False,    # последнее состояние датчика
-    "dir": 0,           # 1 = едем вперёд, -1 = назад, 0 = стоим
+    dev: {"enabled": False, "blocked": False, "sensor": False, "dir": 0}
+    for dev in EDGE_SENSORS
 }
 
 
-def _conveyor_scripts(speed: float, run: bool, direction: int = 1) -> list[str]:
-    """Скрипты пуска/стопа конвейера под текущий драйвер."""
-    prefix = "conveyor"
-    driver = _load_actuators()["conveyor"]
-    flag = f"SET_GCODE_VARIABLE MACRO=BELT_DIR VARIABLE=dir VALUE={direction if run else 0}"
+def _conveyor_scripts(speed: float, run: bool, direction: int = 1,
+                      device: str = "conveyor") -> list[str]:
+    """Скрипты пуска/стопа привода под текущий драйвер."""
+    prefix = "conveyor" if device == "conveyor" else "z"
+    driver = _load_actuators()["conveyor" if device == "conveyor" else "linear"]
+    dir_macro = "BELT_DIR" if device == "conveyor" else "LINEAR_DIR"
+    flag = f"SET_GCODE_VARIABLE MACRO={dir_macro} VARIABLE=dir VALUE={direction if run else 0}"
     if driver == "vnh3asp30":
         if run:
             return [
@@ -373,44 +376,50 @@ def _conveyor_scripts(speed: float, run: bool, direction: int = 1) -> list[str]:
 
 
 def _edge_watch() -> None:
-    """Опрос датчика ленты в режиме «до датчика».
+    """Опрос датчиков в режиме «до датчика» (для каждого привода свой).
 
-    Стоп по срабатыванию делает сам klippy (press_gcode -> BELT_STOP), здесь —
-    только индикация и автоматический пуск, когда датчик отпущен.
+    Конвейер стопит klippy по событию (press_gcode -> BELT_STOP), здесь —
+    индикация и автопуск. Линейный привод стопит и пускает этот наблюдатель.
     """
     while True:
-        if not _edge["enabled"] or _moving.is_set():
+        active = [dev for dev, st in _edge.items() if st["enabled"]]
+        if not active or _moving.is_set():
             time.sleep(0.2)
             continue
         try:
-            st = moon(
-                "/printer/objects/query?gcode_macro%20z_minus=state", timeout=3.0
+            names = "&".join(
+                f"gcode_macro%20{EDGE_SENSORS[dev]}=state" for dev in active
+            )
+            status = moon(
+                f"/printer/objects/query?{names}", timeout=3.0
             )["result"]["status"]
-            sensor = bool(st.get("gcode_macro z_minus", {}).get("state"))
         except (HTTPException, KeyError, TypeError):
             time.sleep(0.3)
             continue
-        _edge["sensor"] = sensor
-        # Стоп/блокировка — только для движения вперёд: назад лента уводит
-        # коробку от края и должна освободить датчик.
-        if sensor and not _edge["blocked"] and _edge["dir"] > 0:
-            _edge["blocked"] = True
-            for script in _conveyor_scripts(0.0, run=False):
-                try:
-                    send_gcode(script, 3.0)
-                except HTTPException:
-                    pass
-        elif not sensor and _edge["blocked"]:
-            _edge["blocked"] = False
-            # возобновляем только если человек реально ехал вперёд
-            # и в конфиге стоит auto (manual — ждём команды)
-            if _edge["dir"] > 0 and _load_edge_resume() == "auto":
-                speed = _load_speeds()["conveyor"] / 100.0
-                for script in _conveyor_scripts(speed, run=True):
+        for dev in active:
+            st = _edge[dev]
+            sensor = bool((status.get(f"gcode_macro {EDGE_SENSORS[dev]}") or {}).get("state"))
+            st["sensor"] = sensor
+            # Стоп/блокировка — только при движении вперёд: назад привод
+            # уходит от датчика и должен его освободить.
+            if sensor and not st["blocked"] and st["dir"] > 0:
+                st["blocked"] = True
+                for script in _conveyor_scripts(0.0, run=False, device=dev):
                     try:
                         send_gcode(script, 3.0)
                     except HTTPException:
                         pass
+            elif not sensor and st["blocked"]:
+                st["blocked"] = False
+                if st["dir"] > 0 and _load_edge_resume(dev) == "auto":
+                    speeds = _load_speeds()
+                    key = "conveyor" if dev == "conveyor" else "linear"
+                    for script in _conveyor_scripts(speeds[key] / 100.0, run=True,
+                                                    device=dev):
+                        try:
+                            send_gcode(script, 3.0)
+                        except HTTPException:
+                            pass
         time.sleep(0.25)
 
 
@@ -637,17 +646,19 @@ def _load_speeds() -> dict:
     return out
 
 
-def _load_edge_resume() -> str:
+def _load_edge_resume(device: str = "conveyor") -> str:
     """Что делать после освобождения датчика: auto (ехать) или manual (ждать)."""
     try:
         raw = yaml.safe_load(ACT_YAML.read_text()) or {}
     except (FileNotFoundError, yaml.YAMLError):
         raw = {}
-    value = str(raw.get("edge_resume", "auto")).strip().lower()
+    key = "edge_resume" if device == "conveyor" else "edge_resume_linear"
+    value = str(raw.get(key, raw.get("edge_resume", "auto"))).strip().lower()
     return value if value in ("auto", "manual") else "auto"
 
 
-def _write_actuators(drivers: dict, speeds: dict, edge_resume: str = "auto") -> None:
+def _write_actuators(drivers: dict, speeds: dict,
+                     edge_resume: dict | None = None) -> None:
     text = (
         "# Драйверы приводов стенда.\n"
         "#\n"
@@ -664,7 +675,8 @@ def _write_actuators(drivers: dict, speeds: dict, edge_resume: str = "auto") -> 
         f"conveyor: {drivers['conveyor']}\n"
         f"speed_linear: {speeds['linear']}\n"
         f"speed_conveyor: {speeds['conveyor']}\n"
-        f"edge_resume: {edge_resume}\n"
+        f"edge_resume: {(edge_resume or {}).get('conveyor', 'auto')}\n"
+        f"edge_resume_linear: {(edge_resume or {}).get('actuator', 'auto')}\n"
     )
     if ACT_YAML.exists():
         shutil.copy2(ACT_YAML, ACT_YAML.with_name(ACT_YAML.name + ".bak"))
@@ -717,6 +729,29 @@ def _gen_actuators_cfg(cfg: dict) -> str:
             "SET_PIN PIN=conveyor_pwm VALUE=1",
             "SET_PIN PIN=conveyor_en VALUE=0",
         ]
+    linear_driver = cfg.get("linear", "bts7960")
+    if linear_driver == "bts7960":
+        lin_stop = [
+            "SET_PIN PIN=z_dir VALUE=1",
+            "SET_PIN PIN=z_pwm VALUE=1",
+            "SET_PIN PIN=z_en VALUE=0",
+        ]
+    else:
+        lin_stop = [
+            "SET_PIN PIN=z_dir VALUE=0",
+            "SET_PIN PIN=z_inb VALUE=0",
+            "SET_PIN PIN=z_pwm VALUE=0",
+        ]
+    out += [
+        "[gcode_macro LINEAR_DIR]",
+        "description: Направление линейного привода (1 вперёд, -1 назад, 0 стоп)",
+        "variable_dir: 0",
+        "gcode:",
+        "",
+    ]
+    out += ["[gcode_macro LINEAR_STOP]", "description: Стоп линейного привода"]
+    out += ["gcode:"] + [f"  {line}" for line in lin_stop] + [""]
+
     out += [
         "[gcode_macro BELT_DIR]",
         "description: Направление ленты (1 вперёд, -1 назад, 0 стоп)",
@@ -831,6 +866,7 @@ class JogSettingsRequest(BaseModel):
 
 class EdgeModeRequest(BaseModel):
     enabled: bool
+    device: str = Field("conveyor", pattern="^(conveyor|actuator)$")
 
 
 class ActuatorRequest(BaseModel):
@@ -845,6 +881,7 @@ class ActuatorsRequest(BaseModel):
     speed_linear: int | None = Field(None, ge=0, le=100)
     speed_conveyor: int | None = Field(None, ge=0, le=100)
     edge_resume: str | None = Field(None, pattern="^(auto|manual)$")
+    edge_resume_linear: str | None = Field(None, pattern="^(auto|manual)$")
 
 
 class EnRequest(BaseModel):
@@ -947,8 +984,9 @@ def status() -> dict:
             button_states[name] = "—" if value is None else ("нажат" if value else "отпущен")
         entries = _entries_from(_query_endstop_states(), button_states)
         by_key = {e["key"]: e["state"] for e in entries}
-        # лампа в секции «Движение конвеера» должна обновляться и без режима
-        _edge["sensor"] = by_key.get("z_minus") == "нажат"
+        # лампы «до датчика» обновляются и без режима (из общего опроса)
+        for dev, macro in EDGE_SENSORS.items():
+            _edge[dev]["sensor"] = by_key.get(macro) == "нажат"
         endstops = {
             "x_min": by_key.get("x_minus", "—"),
             "x_plus": by_key.get("x_plus", "—"),
@@ -967,10 +1005,13 @@ def status() -> dict:
             "limits": _axis_limits(),
             "drivers": _load_actuators(),
             "edge": {
-                "enabled": _edge["enabled"],
-                "blocked": _edge["blocked"],
-                "sensor": _edge["sensor"],
-                "resume": _load_edge_resume(),
+                dev: {
+                    "enabled": st["enabled"],
+                    "blocked": st["blocked"],
+                    "sensor": st["sensor"],
+                    "resume": _load_edge_resume(dev),
+                }
+                for dev, st in _edge.items()
             },
             "drive": dict(_drive),
             "build": BUILD,
@@ -991,9 +1032,13 @@ def status() -> dict:
             "limits": {},
             "drivers": _load_actuators(),
             "edge": {
-                "enabled": _edge["enabled"],
-                "blocked": _edge["blocked"],
-                "sensor": _edge["sensor"],
+                dev: {
+                    "enabled": st["enabled"],
+                    "blocked": st["blocked"],
+                    "sensor": st["sensor"],
+                    "resume": _load_edge_resume(dev),
+                }
+                for dev, st in _edge.items()
             },
             "drive": dict(_drive),
             "build": BUILD,
@@ -1203,23 +1248,27 @@ def actuator(req: ActuatorRequest) -> dict:
     prefix = "conveyor" if req.device == "conveyor" else "z"
     device = "conveyor" if req.device == "conveyor" else "linear"
 
-    # В режиме «до датчика» нельзя пускать ленту, если датчик уже сработал:
-    # press_gcode срабатывает только по фронту, и старт «сквозь» датчик
-    # увёл бы коробку за край.
-    if device == "conveyor" and req.action == "forward" and speed > 0.0 and _edge["enabled"]:
+    edge_dev = "conveyor" if req.device == "conveyor" else "actuator"
+    edge_st = _edge[edge_dev]
+    sensor_macro = EDGE_SENSORS[edge_dev]
+
+    # В режиме «до датчика» нельзя пускать привод, если датчик уже сработал:
+    # klippy реагирует только по фронту, и старт «сквозь» датчик увёл бы
+    # коробку (или вилку) дальше, чем нужно.
+    if req.action == "forward" and speed > 0.0 and edge_st["enabled"]:
         try:
             st = moon(
-                "/printer/objects/query?gcode_macro%20z_minus=state", timeout=3.0
+                f"/printer/objects/query?gcode_macro%20{sensor_macro}=state", timeout=3.0
             )["result"]["status"]
-            sensor_on = bool(st.get("gcode_macro z_minus", {}).get("state"))
+            sensor_on = bool(st.get(f"gcode_macro {sensor_macro}", {}).get("state"))
         except (HTTPException, KeyError, TypeError):
             sensor_on = False
-        _edge["sensor"] = sensor_on
+        edge_st["sensor"] = sensor_on
         if sensor_on:
-            _edge["blocked"] = True
+            edge_st["blocked"] = True
             raise HTTPException(
                 409,
-                "Датчик конвеера уже сработал — лента не пущена. "
+                "Датчик уже сработал — привод не пущен. "
                 "Освободи датчик или выключи «До датчика».",
             )
     driver = _load_actuators()[device]
@@ -1286,14 +1335,13 @@ def actuator(req: ActuatorRequest) -> dict:
     for script in scripts:
         send_gcode(script, 5.0)
 
-    if req.device == "conveyor":
-        if is_stop:
-            _edge["dir"] = 0
-            _edge["blocked"] = False
-        elif req.action == "forward":
-            _edge["dir"] = 1
-        else:
-            _edge["dir"] = -1
+    if is_stop:
+        edge_st["dir"] = 0
+        edge_st["blocked"] = False
+    elif req.action == "forward":
+        edge_st["dir"] = 1
+    else:
+        edge_st["dir"] = -1
 
     if is_stop and driver != "vnh3asp30":
         # после торможения снимаем EN: мост полностью выключается
@@ -1312,17 +1360,27 @@ def actuator(req: ActuatorRequest) -> dict:
     }
 
 
-@app.post("/api/conveyor/edge")
-def conveyor_edge(req: EdgeModeRequest) -> dict:
-    """Только переключатель режима: движение запускают «Вперёд»/«Назад»."""
-    _edge["enabled"] = bool(req.enabled)
+@app.post("/api/edge")
+def set_edge(req: EdgeModeRequest) -> dict:
+    """Переключатель режима: движение запускают «Вперёд»/«Назад»."""
+    device = req.device if req.device in _edge else "conveyor"
+    st = _edge[device]
+    st["enabled"] = bool(req.enabled)
     if not req.enabled:
-        _edge["blocked"] = False
+        st["blocked"] = False
     return {
         "result": "ok",
-        "enabled": _edge["enabled"],
-        "note": "режим не запускает ленту — используй «Вперёд»/«Назад»",
+        "device": device,
+        "enabled": st["enabled"],
+        "note": "режим не запускает привод — используй «Вперёд»/«Назад»",
     }
+
+
+@app.post("/api/conveyor/edge")
+def conveyor_edge(req: EdgeModeRequest) -> dict:
+    """Совместимость: то же для конвейера."""
+    req.device = "conveyor"
+    return set_edge(req)
 
 
 @app.post("/api/en")
@@ -1583,7 +1641,8 @@ def get_actuators() -> dict:
         "conveyor": cfg["conveyor"],
         "speed_linear": speeds["linear"],
         "speed_conveyor": speeds["conveyor"],
-        "edge_resume": _load_edge_resume(),
+        "edge_resume": _load_edge_resume("conveyor"),
+        "edge_resume_linear": _load_edge_resume("actuator"),
         "drivers": list(DRIVERS),
         "pins": ACT_PINS,
         "path": str(ACT_YAML),
@@ -1603,8 +1662,11 @@ def put_actuators(req: ActuatorsRequest) -> dict:
         speeds["linear"] = int(req.speed_linear)
     if req.speed_conveyor is not None:
         speeds["conveyor"] = int(req.speed_conveyor)
-    edge_resume = _load_edge_resume() if req.edge_resume is None else req.edge_resume
-    _write_actuators(drivers, speeds, edge_resume)
+    edge = {
+        "conveyor": req.edge_resume or _load_edge_resume("conveyor"),
+        "actuator": req.edge_resume_linear or _load_edge_resume("actuator"),
+    }
+    _write_actuators(drivers, speeds, edge)
     return {
         "result": "ok",
         "path": str(ACT_YAML),
@@ -1612,7 +1674,8 @@ def put_actuators(req: ActuatorsRequest) -> dict:
         "conveyor": drivers["conveyor"],
         "speed_linear": speeds["linear"],
         "speed_conveyor": speeds["conveyor"],
-        "edge_resume": edge_resume,
+        "edge_resume": edge["conveyor"],
+        "edge_resume_linear": edge["actuator"],
     }
 
 
