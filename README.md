@@ -42,13 +42,16 @@ tests/          pytest
 ## Быстрый старт
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+./scripts/6_setup_env.sh           # клоны Klipper/Moonraker + три venv (нужно один раз)
 
 ./scripts/1_supervisor_start.sh    # 8096, если нужен serial
 ./scripts/2_pult_start.sh          # klippy → Moonraker → пульт (8081)
 .venv/bin/python -m app --speed 3  # HMI цикла (8080), можно отдельно
 ```
+
+**Перенос на другую машину:** `klipper/`, `moonraker/`, `klipper-host/`,
+`moonraker-env/`, `.venv/` в git не хранятся — после `git clone` запусти
+`./scripts/6_setup_env.sh`, он всё поставит (нужен `python3` и `python3.12-venv`).
 
 Пульт: <http://127.0.0.1:8081> · HMI: <http://127.0.0.1:8080> · Moonraker: <http://127.0.0.1:7125>
 
@@ -58,6 +61,7 @@ python3 -m venv .venv
 |---|---|
 | `scripts/0_supervisor_stop.sh` | остановить супервизор |
 | `scripts/1_supervisor_start.sh` | запустить супервизор (8096) |
+| `scripts/6_setup_env.sh` | подготовить машину: клоны Klipper/Moonraker + `klipper-host`, `moonraker-env`, `.venv` |
 | `scripts/2_pult_start.sh` | klippy + Moonraker + пульт; ждёт `Configured MCU` |
 | `scripts/3_pult_stop.sh` | остановить пульт/Moonraker/klippy по pid-файлам |
 | `scripts/4_kill_board.sh` | жёстко убить процессы платы (супервизор не трогает) |

@@ -20,6 +20,25 @@ cd ~/projects/35_Dsh_Chipscale/food-transport-board
 | 8096 | супервизор (аренда serial) |
 | — | klippy, UDS `/tmp/klippy_uds` |
 
+## 6 — подготовка машины (после переноса проекта)
+
+```bash
+./scripts/6_setup_env.sh
+```
+
+Клонирует `klipper` (v0.14.0) и `moonraker` (v0.11.0), если их нет, и создаёт
+три окружения:
+
+| Каталог | Что |
+|---|---|
+| `klipper-host/` | venv klippy (Python 3.12), `klippy-requirements.txt` |
+| `moonraker-env/` | venv Moonraker, `moonraker-requirements.txt` |
+| `.venv/` | пульт и HMI, `requirements.txt` |
+
+Без этих папок `2_pult_start.sh` падает с «нет klipper-host/bin/python».
+Повторный запуск безопасен; venv с другого пути пересоздаётся автоматически
+(проверка живасти интерпретатора).
+
 ## 0 / 1 — супервизор
 
 ```bash

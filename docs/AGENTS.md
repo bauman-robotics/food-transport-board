@@ -26,10 +26,13 @@ food-transport-board/    ← корень проекта (git), remote: bauman-r
   jog/        пульт наладки, FastAPI :8081  ← основная работа
   supervisor/ аренда serial, :8096 (в стеке Klipper не участвует)
   config/     printer.cfg, endstops.yaml, actuators.yaml (+ .cfg генерируются)
-  scripts/    0…5 + run.sh
+  scripts/    0…6 + run.sh  (6_setup_env — подготовка машины)
   docs/       State, Changelog, AGENTS, Список_компонентов, Kicad, скриншоты
-  klipper/    клон Klipper v0.14.0 (в git не хранится)
-  .venv/      python-окружение пульта
+  klipper/        клон Klipper v0.14.0   (в git не хранится)
+  moonraker/      клон Moonraker v0.11.0 (в git не хранится)
+  klipper-host/   venv klippy (py3.12)   (в git не хранится)
+  moonraker-env/  venv Moonraker         (в git не хранится)
+  .venv/          python-окружение пульта
 ```
 
 ## Как запускать
@@ -41,6 +44,11 @@ cd ~/projects/35_Dsh_Chipscale/food-transport-board
 ./scripts/5_board_status.sh      # что запущено и отвечает ли
 ./scripts/4_kill_board.sh        # жёстко погасить всё, кроме супервизора
 ```
+
+Первый запуск на новой машине (или после переноса проекта):
+`./scripts/6_setup_env.sh` — клонирует `klipper`/`moonraker` и создаёт три venv
+(`klipper-host`, `moonraker-env`, `.venv`). Без `klipper-host/bin/python`
+`2_pult_start.sh` падает с «нет klipper-host». В git этих папок нет.
 
 **Из песочницы агента `/dev` не виден** — klippy не поднять. Запуск стека: просьба к
 человеку или `POST http://127.0.0.1:8081/api/restart_stack` (если пульт уже жив).
@@ -91,7 +99,8 @@ X, Y, захват, конвейер» (39 шагов), выбран по умо
   `git:`), тело — «зачем». Агент коммитит и пушит сам.
 - Push: `GIT_SSH_COMMAND="ssh -F /dev/null -o StrictHostKeyChecking=accept-new" git push origin main`
   (в системе битые права на `/etc/ssh/ssh_config.d/...`).
-- Не коммитить: `.venv/`, `klipper/`, `moonraker*`, `logs/`, `run/`,
+- Не коммитить: `.venv/`, `klipper/`, `moonraker*`, `klipper-host/`,
+  `moonraker-env/`, `logs/`, `run/`,
   `docs/screenshots/`, бэкапы KiCad (`.lck`, `.prl`, `*-backups/`) — см. `.gitignore`.
 - Скриншоты — в `docs/screenshots/` (в git не попадают); для README только
   `docs/pult.png` / `docs/hmi.png`.

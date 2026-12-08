@@ -5,6 +5,23 @@
 
 ---
 
+## 2025-12-08 — `scripts/6_setup_env.sh`: подготовка машины после переноса
+
+- Симптом на другой машине: `2_pult_start.sh` падает с «нет klipper-host/bin/python»
+  (и такое же с `moonraker-env`). `requirements.txt` ставит только зависимости
+  пульта — klippy и Moonraker живут в отдельных venv, а их исходники в git НЕ
+  хранятся.
+- Добавлен **`scripts/6_setup_env.sh`**: клонирует `klipper` v0.14.0 и
+  `moonraker` v0.11.0 (если нет), создаёт `klipper-host/` (py3.12,
+  `klippy-requirements.txt`), `moonraker-env/` (py3.12, `moonraker-requirements.txt`)
+  и обновляет `.venv/` по `requirements.txt`; проверяет, видна ли плата.
+- Скрипт устойчив к переносу папки: вызывает `python -m pip` (а не `bin/pip`
+  с устаревшим shebang) и пересоздаёт venv, если интерпретатор не запускается.
+- Документация: README (быстрый старт + перенос), `scripts/README.md`,
+  `docs/AGENTS.md`.
+
+---
+
 ## 2025-12-08 — документация приведена к текущему состоянию
 
 - `docs/AGENTS.md`: обновлены «что сделано» (сценарий, калибровка, скорости,
