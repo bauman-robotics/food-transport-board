@@ -855,6 +855,7 @@ class ScenarioStep(BaseModel):
     device: str | None = None
     ms: float | None = None
     text: str | None = None
+    note: str | None = None
 
 
 class ScenarioRequest(BaseModel):
@@ -1963,6 +1964,7 @@ def _load_scenario() -> list[dict]:
             "device": st.get("device"),
             "ms": st.get("ms"),
             "text": st.get("text"),
+            "note": st.get("note"),
         })
     return out
 
@@ -2163,7 +2165,7 @@ def load_scenario_slot(req: ScenarioSlotRequest) -> dict:
         raise HTTPException(404, f"нет сценария {slot}")
     steps = [
         {k: st.get(k) for k in ("cmd", "value", "value2", "dir", "flag", "mode",
-                                "device", "ms", "text")}
+                                "device", "ms", "text", "note")}
         for st in (data[slot].get("steps") or [])
         if isinstance(st, dict) and st.get("cmd") in SCENARIO_CMDS
     ]

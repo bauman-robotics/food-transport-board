@@ -1432,3 +1432,91 @@ body {
 @media (max-width: 1180px), (max-height: 820px) {
   #tab-set .cfg-head .cfg-path { display: none; }
 }
+
+
+/* комментарий к шагу сценария — справа, приглушённый */
+.scn-note {
+  flex: 1 1 140px;
+  min-width: 120px;
+  max-width: 260px;
+  font-size: 11px;
+  color: #cfcdc8;
+  background: #171614;
+}
+
+.scn-note::placeholder { color: #6f6b66; font-style: italic; }
+
+
+/* --- «Сценарий»: список катается внутри карточки, панель кнопок всегда видна --- */
+#tab-scenario {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#tab-scenario > .card {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#tab-scenario .scenario-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 8px 0;
+}
+
+#tab-scenario .scenario-slotbar,
+#tab-scenario .cfg-actions,
+#tab-scenario .log {
+  flex: 0 0 auto;
+}
+
+#tab-scenario .scenario-slotbar { flex-wrap: wrap; }
+
+/* комментарий шага не должен растягивать строку */
+.scn-note {
+  flex: 0 1 220px;
+  min-width: 120px;
+}
+
+
+/* --- строка сценария: параметры по содержимому, комментарий на остаток --- */
+.scenario-params {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.scenario-params .num {
+  width: 84px;
+  flex: 0 0 auto;
+}
+
+.scenario-params .sel {
+  min-width: 0;
+  width: auto;
+  max-width: 190px;
+  flex: 0 0 auto;
+}
+
+.scn-note {
+  flex: 1 1 auto;
+  min-width: 120px;
+  max-width: none;
+  width: auto;
+}
+
+.scenario-row > .sel { min-width: 260px; }
+
+@media (max-width: 1280px) {
+  .scenario-row > .sel { min-width: 200px; }
+  .scenario-params .num { width: 74px; }
+  .scenario-params .sel { max-width: 150px; }
+}

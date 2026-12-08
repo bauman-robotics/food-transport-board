@@ -859,6 +859,7 @@ function stepToYaml(step) {
   add("device", step.device);
   add("ms", step.ms);
   if (step.text) lines.push(`  text: "${String(step.text).replace(/"/g, '\\"')}"`);
+  if (step.note) lines.push(`  note: "${String(step.note).replace(/"/g, '\\"')}"`);
   return lines.join("\n");
 }
 
@@ -978,6 +979,15 @@ function renderScenarioRow(row, step, idx) {
     params.appendChild(input);
   }
   row.appendChild(params);
+
+  const note = document.createElement("input");
+  note.type = "text";
+  note.className = "num scn-note";
+  note.placeholder = "комментарий";
+  note.title = "Комментарий к шагу (сохраняется в сценарии)";
+  note.value = step.note || "";
+  note.addEventListener("input", () => { step.note = note.value; });
+  row.appendChild(note);
 
   const tools = document.createElement("div");
   tools.className = "scenario-tools";
