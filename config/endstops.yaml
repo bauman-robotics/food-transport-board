@@ -54,7 +54,9 @@ z_minus:
   # увидел коробку. Выполняется klippy по USB-событию (единицы мс).
   press_gcode: |
     SET_GCODE_VARIABLE MACRO=z_minus VARIABLE=state VALUE=1
+    {% if printer["gcode_macro BELT_DIR"].dir >= 0 %}
     BELT_STOP
+    {% endif %}
   # Ленту разрешает уже HMI после захвата коробки.
   release_gcode: |
     SET_GCODE_VARIABLE MACRO=z_minus VARIABLE=state VALUE=0

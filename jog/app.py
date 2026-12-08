@@ -197,29 +197,34 @@ _edge = {
 }
 
 
-def _conveyor_scripts(speed: float, run: bool) -> list[str]:
+def _conveyor_scripts(speed: float, run: bool, direction: int = 1) -> list[str]:
     """Скрипты пуска/стопа конвейера под текущий драйвер."""
     prefix = "conveyor"
     driver = _load_actuators()["conveyor"]
+    flag = f"SET_GCODE_VARIABLE MACRO=BELT_DIR VARIABLE=dir VALUE={direction if run else 0}"
     if driver == "vnh3asp30":
         if run:
             return [
-                f"SET_PIN PIN={prefix}_dir VALUE=1",
-                f"SET_PIN PIN={prefix}_inb VALUE=0",
+                flag,
+                f"SET_PIN PIN={prefix}_dir VALUE={1 if direction > 0 else 0}",
+                f"SET_PIN PIN={prefix}_inb VALUE={0 if direction > 0 else 1}",
                 f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
             ]
         return [
+            flag,
             f"SET_PIN PIN={prefix}_dir VALUE=0",
             f"SET_PIN PIN={prefix}_inb VALUE=0",
             f"SET_PIN PIN={prefix}_pwm VALUE=0",
         ]
     if run:
         return [
+            flag,
             f"SET_PIN PIN={prefix}_en VALUE=1",
-            f"SET_PIN PIN={prefix}_dir VALUE=0",
-            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+            f"SET_PIN PIN={prefix}_dir VALUE={0 if direction > 0 else 1}",
+            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f if direction > 0 else 1.0 - speed:.3f}",
         ]
     return [
+        flag,
         f"SET_PIN PIN={prefix}_dir VALUE=1",
         f"SET_PIN PIN={prefix}_pwm VALUE=1",
         f"SET_PIN PIN={prefix}_en VALUE=0",
@@ -245,7 +250,9 @@ def _edge_watch() -> None:
             time.sleep(0.3)
             continue
         _edge["sensor"] = sensor
-        if sensor and not _edge["blocked"]:
+        # Стоп/блокировка — только для движения вперёд: назад лента уводит
+        # коробку от края и должна освободить датчик.
+        if sensor and not _edge["blocked"] and _edge["dir"] > 0:
             _edge["blocked"] = True
             for script in _conveyor_scripts(0.0, run=False):
                 try:
@@ -555,6 +562,13 @@ def _gen_actuators_cfg(cfg: dict) -> str:
             "SET_PIN PIN=conveyor_pwm VALUE=1",
             "SET_PIN PIN=conveyor_en VALUE=0",
         ]
+    out += [
+        "[gcode_macro BELT_DIR]",
+        "description: Направление ленты (1 вперёд, -1 назад, 0 стоп)",
+        "variable_dir: 0",
+        "gcode:",
+        "",
+    ]
     out += ["[gcode_macro BELT_STOP]", "description: Мгновенный стоп конвейера"]
     out += ["gcode:"] + [f"  {line}" for line in belt_stop] + [""]
 
@@ -1095,6 +1109,12 @@ def actuator(req: ActuatorRequest) -> dict:
                 f"SET_PIN PIN={prefix}_dir VALUE=1",
                 f"SET_PIN PIN={prefix}_pwm VALUE={1.0 - speed:.3f}",
             ]
+
+    if req.device == "conveyor":
+        belt_dir = 0 if is_stop else (1 if req.action == "forward" else -1)
+        scripts.insert(
+            0, f"SET_GCODE_VARIABLE MACRO=BELT_DIR VARIABLE=dir VALUE={belt_dir}"
+        )
 
     for script in scripts:
         send_gcode(script, 5.0)
