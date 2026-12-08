@@ -345,6 +345,7 @@ async function loadActuators() {
     const d = await api("/api/actuators");
     $("drvLinear").value = d.linear;
     $("drvConveyor").value = d.conveyor;
+    if ($("edgeResume") && d.edge_resume) $("edgeResume").value = d.edge_resume;
     if (d.speed_linear !== undefined) {
       $("setSpeedLinear").value = d.speed_linear;
       $("setSpeedConveyor").value = d.speed_conveyor;
@@ -424,6 +425,23 @@ async function conveyorEdge() {
   } finally {
     setBusy(false);
     await refresh();
+  }
+}
+
+async function saveEdgeResume() {
+  try {
+    const mode = $("edgeResume").value;
+    const d = await api("/api/actuators", {
+      method: "PUT",
+      body: JSON.stringify({ edge_resume: mode }),
+    });
+    setMsg(
+      "edgeMsg",
+      `ОК, сохранено: после датчика — ${d.edge_resume === "auto" ? "ехать автоматически" : "ждать команды"}.`,
+      true,
+    );
+  } catch (e) {
+    setMsg("edgeMsg", "Ошибка: " + e.message, false);
   }
 }
 
@@ -922,6 +940,7 @@ function bind() {
   $("drvReload").addEventListener("click", loadActuators);
   $("drvLinear").addEventListener("change", renderDriverHints);
   $("drvConveyor").addEventListener("change", renderDriverHints);
+  $("edgeSave").addEventListener("click", saveEdgeResume);
   $("saveSpeeds").addEventListener("click", saveSpeeds);
   $("loadSpeeds").addEventListener("click", loadSpeeds);
   $("logClear").addEventListener("click", logClear);

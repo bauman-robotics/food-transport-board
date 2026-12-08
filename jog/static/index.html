@@ -243,6 +243,25 @@
       </div>
       <div id="drvMsg" class="log">…</div>
     </section>
+
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Конвейер: до датчика</span>
+        <span class="cfg-path">config/actuators.yaml</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">После датчика</span>
+        <select id="edgeResume" class="sel" data-tip="Что делать, когда датчик освободился после останова">
+          <option value="auto">ехать дальше автоматически</option>
+          <option value="manual">ждать команды (Вперёд)</option>
+        </select>
+        <span class="cfg-path">edge_resume</span>
+      </div>
+      <div class="cfg-actions">
+        <button id="edgeSave" class="btn green" data-tip="Записать в config/actuators.yaml">Сохранить в конфиг</button>
+      </div>
+      <div id="edgeMsg" class="log">—</div>
+    </section>
   </div>
 
   <div id="tab-set" hidden>

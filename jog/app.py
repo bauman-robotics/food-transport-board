@@ -264,7 +264,8 @@ def _edge_watch() -> None:
         elif not sensor and _edge["blocked"]:
             _edge["blocked"] = False
             # возобновляем только если человек реально ехал вперёд
-            if _edge["dir"] > 0:
+            # и в конфиге стоит auto (manual — ждём команды)
+            if _edge["dir"] > 0 and _load_edge_resume() == "auto":
                 speed = _load_speeds()["conveyor"] / 100.0
                 for script in _conveyor_scripts(speed, run=True):
                     try:
@@ -497,7 +498,17 @@ def _load_speeds() -> dict:
     return out
 
 
-def _write_actuators(drivers: dict, speeds: dict) -> None:
+def _load_edge_resume() -> str:
+    """Что делать после освобождения датчика: auto (ехать) или manual (ждать)."""
+    try:
+        raw = yaml.safe_load(ACT_YAML.read_text()) or {}
+    except (FileNotFoundError, yaml.YAMLError):
+        raw = {}
+    value = str(raw.get("edge_resume", "auto")).strip().lower()
+    return value if value in ("auto", "manual") else "auto"
+
+
+def _write_actuators(drivers: dict, speeds: dict, edge_resume: str = "auto") -> None:
     text = (
         "# Драйверы приводов стенда.\n"
         "#\n"
@@ -506,12 +517,15 @@ def _write_actuators(drivers: dict, speeds: dict) -> None:
         "#\n"
         "# speed_* — скорость по умолчанию, % (подставляется в пульте).\n"
         "#\n"
-        "# Меняется в пульте: «Конфиг» → «Драйверы приводов» и\n"
-        "# «Настройка» → «Скорости приводов по умолчанию».\n"
+        "# edge_resume — поведение в режиме «до датчика вперёд» после того,\n"
+        "# как датчик освободился: auto = ехать дальше, manual = ждать команды.\n"
+        "#\n"
+        "# Меняется в пульте: «Конфиг» → «Драйверы приводов» и «Конвейер: до датчика».\n"
         f"linear: {drivers['linear']}\n"
         f"conveyor: {drivers['conveyor']}\n"
         f"speed_linear: {speeds['linear']}\n"
         f"speed_conveyor: {speeds['conveyor']}\n"
+        f"edge_resume: {edge_resume}\n"
     )
     if ACT_YAML.exists():
         shutil.copy2(ACT_YAML, ACT_YAML.with_name(ACT_YAML.name + ".bak"))
@@ -691,6 +705,7 @@ class ActuatorsRequest(BaseModel):
     conveyor: str | None = Field(None, pattern="^(bts7960|vnh3asp30)$")
     speed_linear: int | None = Field(None, ge=0, le=100)
     speed_conveyor: int | None = Field(None, ge=0, le=100)
+    edge_resume: str | None = Field(None, pattern="^(auto|manual)$")
 
 
 class EnRequest(BaseModel):
@@ -804,6 +819,7 @@ def status() -> dict:
                 "enabled": _edge["enabled"],
                 "blocked": _edge["blocked"],
                 "sensor": _edge["sensor"],
+                "resume": _load_edge_resume(),
             },
             "drive": dict(_drive),
         }
@@ -1429,6 +1445,7 @@ def get_actuators() -> dict:
         "conveyor": cfg["conveyor"],
         "speed_linear": speeds["linear"],
         "speed_conveyor": speeds["conveyor"],
+        "edge_resume": _load_edge_resume(),
         "drivers": list(DRIVERS),
         "pins": ACT_PINS,
         "path": str(ACT_YAML),
@@ -1448,7 +1465,8 @@ def put_actuators(req: ActuatorsRequest) -> dict:
         speeds["linear"] = int(req.speed_linear)
     if req.speed_conveyor is not None:
         speeds["conveyor"] = int(req.speed_conveyor)
-    _write_actuators(drivers, speeds)
+    edge_resume = _load_edge_resume() if req.edge_resume is None else req.edge_resume
+    _write_actuators(drivers, speeds, edge_resume)
     return {
         "result": "ok",
         "path": str(ACT_YAML),
@@ -1456,6 +1474,7 @@ def put_actuators(req: ActuatorsRequest) -> dict:
         "conveyor": drivers["conveyor"],
         "speed_linear": speeds["linear"],
         "speed_conveyor": speeds["conveyor"],
+        "edge_resume": edge_resume,
     }
 
 
