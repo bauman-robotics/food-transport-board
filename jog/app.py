@@ -28,7 +28,10 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-MOON = "http://127.0.0.1:7125"
+# Адрес Moonraker: по умолчанию локальный, но пульт можно запускать на другой
+# машине (например, на Windows) и смотреть на Linux-стенд:
+#   set JOG_MOON_URL=http://192.168.1.50:7125
+MOON = os.environ.get("JOG_MOON_URL", "http://127.0.0.1:7125").rstrip("/")
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parent
 PRINTER_CFG = PROJECT / "config" / "printer.cfg"
@@ -2473,6 +2476,12 @@ def stop_scenario() -> dict:
 
 @app.post("/api/restart_stack")
 def restart_stack() -> dict:
+    if os.name == "nt":
+        raise HTTPException(
+            400,
+            "перезапуск стека — только на Linux-стенде: на Windows пульт "
+            "подключается к Moonraker на стенде по JOG_MOON_URL",
+        )
     script = (
         "sleep 0.5; "
         f"{PROJECT}/scripts/3_pult_stop.sh; "

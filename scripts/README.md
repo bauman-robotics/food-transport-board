@@ -39,6 +39,23 @@ cd ~/projects/35_Dsh_Chipscale/food-transport-board
 Повторный запуск безопасен; venv с другого пути пересоздаётся автоматически
 (проверка живасти интерпретатора).
 
+## Windows — только пульт
+
+```powershell
+.\scripts\setup_windows.cmd -Moon http://192.168.1.50:7125
+.\scripts\start_pult_windows.cmd              # 8081, адрес из .env.windows
+.\scripts\start_pult_windows.cmd -Bind 0.0.0.0 -Port 8081
+```
+
+| Файл | Что делает |
+|---|---|
+| `setup_windows.ps1` / `.cmd` | Python 3.10+, `.venv`, `requirements.txt`, адрес Moonraker в `.env.windows` |
+| `start_pult_windows.ps1` / `.cmd` | uvicorn `jog.app:app`, открывает браузер |
+
+Klipper и Moonraker на Windows не запускаются — они остаются на Linux-стенде,
+пульт ходит к ним по `JOG_MOON_URL`. Кнопка «Перезапуск стека» на Windows вернёт
+ошибку (это shell-скрипты стенда).
+
 ## 0 / 1 — супервизор
 
 ```bash

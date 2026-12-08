@@ -5,6 +5,26 @@
 
 ---
 
+## 2025-12-08 — пульт на Windows: `setup_windows.ps1` / `start_pult_windows.ps1`
+
+- Klipper и Moonraker на Windows не работают (им нужен Linux и плата), поэтому
+  Windows-скрипты поднимают **только пульт наладки** и подключают его к
+  Moonraker на стенде.
+- Адрес Moonraker стал настраиваемым: `JOG_MOON_URL` (по умолчанию
+  `http://127.0.0.1:7125`) — в `jog/app.py` константа `MOON` читает переменную.
+- **`scripts/setup_windows.ps1`** (+ `.cmd`-обёртка для обхода ExecutionPolicy):
+  ищет Python 3.10+ (через `py -3.12`), создаёт `.venv`, ставит
+  `requirements.txt`, сохраняет `-Moon` в `.env.windows`, проверяет Moonraker.
+- **`scripts/start_pult_windows.ps1`** (+ `.cmd`): читает адрес из `.env.windows`,
+  проверяет `printer/info`, открывает браузер и запускает
+  `uvicorn jog.app:app` (по умолчанию 127.0.0.1:8081, `-Bind 0.0.0.0` — для
+  доступа с других машин).
+- «Перезапуск стека» на Windows возвращает понятную ошибку вместо попытки
+  вызвать bash-скрипты.
+- `.env.windows` — в `.gitignore`.
+
+---
+
 ## 2025-12-08 — `scripts/6_setup_env.sh`: подготовка машины после переноса
 
 - Симптом на другой машине: `2_pult_start.sh` падает с «нет klipper-host/bin/python»

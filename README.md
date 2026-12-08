@@ -55,6 +55,31 @@ tests/          pytest
 
 Пульт: <http://127.0.0.1:8081> · HMI: <http://127.0.0.1:8080> · Moonraker: <http://127.0.0.1:7125>
 
+## Пульт на Windows (только пульт, без Klipper)
+
+Klipper и Moonraker работают **только на Linux-стенде** (там плата). На Windows
+можно поднять **только пульт наладки** — он подключается к Moonraker по сети:
+
+```powershell
+.\scripts\setup_windows.cmd -Moon http://192.168.1.50:7125   # один раз: venv + зависимости
+.\scripts\start_pult_windows.cmd                             # пульт на 8081
+```
+
+- адрес Moonraker берётся из `.env.windows` (его пишет `setup_windows.cmd`);
+- доступ с других машин: `start_pult_windows.cmd -Bind 0.0.0.0`;
+- для правок `config/*.yaml` Windows-пульт пишет в **локальную** копию проекта —
+  изменения на стенд нужно переносить отдельно (git или копирование файла);
+- «Перезапуск стека» на Windows недоступен (это shell-скрипты стенда) — кнопка
+  вернёт понятную ошибку;
+- адрес Moonraker также можно задать переменной `JOG_MOON_URL`.
+
+### Скрипты для Windows
+
+| Файл | Что делает |
+|---|---|
+| `scripts/setup_windows.ps1` / `.cmd` | проверяет Python 3.10+, создаёт `.venv`, ставит `requirements.txt`, сохраняет адрес Moonraker |
+| `scripts/start_pult_windows.ps1` / `.cmd` | запускает пульт (uvicorn) на нужном порту/адресе |
+
 ## Скрипты
 
 | Скрипт | Что делает |

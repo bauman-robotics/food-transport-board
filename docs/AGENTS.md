@@ -50,6 +50,11 @@ cd ~/projects/35_Dsh_Chipscale/food-transport-board
 (`klipper-host`, `moonraker-env`, `.venv`). Без `klipper-host/bin/python`
 `2_pult_start.sh` падает с «нет klipper-host». В git этих папок нет.
 
+**Windows:** `scripts/setup_windows.cmd` + `scripts/start_pult_windows.cmd` — только
+пульт (8081), klippy/Moonraker остаются на Linux-стенде, адрес задаётся
+`JOG_MOON_URL` (или `-Moon`). Правки конфигов на Windows пишутся в локальную
+копию проекта; «Перезапуск стека» недоступен.
+
 **Из песочницы агента `/dev` не виден** — klippy не поднять. Запуск стека: просьба к
 человеку или `POST http://127.0.0.1:8081/api/restart_stack` (если пульт уже жив).
 
@@ -199,3 +204,4 @@ X, Y, захват, конвейер» (39 шагов), выбран по умо
 | драйверы приводов и скорости | `config/actuators.yaml` → `actuators.cfg` |
 | сценарии пользователя | `config/scenarios/` — **только по просьбе человека** |
 | HMI цикла (8080) | `app/` — отдельная подсистема |
+| запуск на Windows (только пульт) | `scripts/setup_windows.*`, `scripts/start_pult_windows.*` |

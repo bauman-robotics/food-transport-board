@@ -57,3 +57,6 @@ config/*.migrated
 
 # бэкапы сценариев
 config/scenarios/*.bak
+
+# локальный адрес Moonraker для Windows-пульта
+.env.windows
