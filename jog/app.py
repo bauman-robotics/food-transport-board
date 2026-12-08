@@ -871,11 +871,11 @@ class CalibrationRequest(BaseModel):
 
 
 class ScenarioDefaultRequest(BaseModel):
-    default: str = Field("", pattern="^(10|[1-9])?$")
+    default: str = Field("", max_length=40)
 
 
 class ScenarioSlotRequest(BaseModel):
-    slot: str = Field("1", pattern="^(10|[1-9])$")
+    slot: str = Field("1", min_length=1, max_length=40)
     title: str | None = None
     steps: list[ScenarioStep] | None = None
 
@@ -1827,7 +1827,13 @@ def _seed_scenarios() -> dict:
 
 
 def _slot_file(slot: str) -> Path:
-    return SCENARIO_DIR / f"scenario_{slot}.yaml"
+    """Файл сценария: «1»…«10» → scenario_N.yaml, иное имя — как есть."""
+    slot = str(slot)
+    if slot.isdigit():
+        return SCENARIO_DIR / f"scenario_{slot}.yaml"
+    if not slot.endswith(".yaml"):
+        slot += ".yaml"
+    return SCENARIO_DIR / slot
 
 
 def _migrate_scenarios() -> None:
@@ -1870,36 +1876,28 @@ def _open_default_scenario() -> bool:
 
 
 def _load_scenarios() -> dict:
-    """Сценарии лежат отдельными файлами в config/scenarios/."""
+    """Все сценарии из config/scenarios/*.yaml (кроме settings и current)."""
     SCENARIO_DIR.mkdir(parents=True, exist_ok=True)
+    skip = {SCENARIO_SETTINGS.name, SCENARIO_YAML.name}
     data: dict = {}
-    for slot in SCENARIO_SLOTS:
-        path = _slot_file(slot)
+    for path in sorted(SCENARIO_DIR.glob("*.yaml")):
+        if path.name in skip or path.name.endswith(".bak"):
+            continue
+        stem = path.stem
+        slot = stem[len("scenario_"):] if stem.startswith("scenario_") else stem
         try:
             raw = yaml.safe_load(path.read_text()) or {}
         except (OSError, yaml.YAMLError):
-            raw = {}
+            continue
         if not isinstance(raw, dict) or not raw.get("steps"):
             continue
         data[slot] = {
-            "title": raw.get("title", f"Сценарий {slot}"),
+            "title": raw.get("title") or f"Сценарий {slot}",
             "steps": raw.get("steps") or [],
             "file": str(path),
         }
     if not data:
         _migrate_scenarios()
-        for slot in SCENARIO_SLOTS:
-            path = _slot_file(slot)
-            try:
-                raw = yaml.safe_load(path.read_text()) or {}
-            except (OSError, yaml.YAMLError):
-                raw = {}
-            if isinstance(raw, dict) and raw.get("steps"):
-                data[slot] = {
-                    "title": raw.get("title", f"Сценарий {slot}"),
-                    "steps": raw.get("steps") or [],
-                    "file": str(path),
-                }
     if not data:
         data = _seed_scenarios()
         _save_scenarios(data)
@@ -1912,6 +1910,8 @@ def _save_scenarios(data: dict) -> None:
         if slot not in SCENARIO_SLOTS:
             continue
         path = _slot_file(slot)
+        if path.exists():
+            shutil.copy2(path, path.with_suffix(".yaml.bak"))
         tmp = path.with_suffix(".yaml.tmp")
         tmp.write_text(
             yaml.safe_dump(
@@ -2046,6 +2046,8 @@ def _clean_steps(steps: list[dict]) -> list[dict]:
 
 def _save_scenario(steps: list[dict]) -> None:
     SCENARIO_YAML.parent.mkdir(parents=True, exist_ok=True)
+    if SCENARIO_YAML.exists():
+        shutil.copy2(SCENARIO_YAML, SCENARIO_YAML.with_suffix(".yaml.bak"))
     tmp = SCENARIO_YAML.with_suffix(".yaml.tmp")
     tmp.write_text(
         yaml.safe_dump({"steps": _clean_steps(steps)}, allow_unicode=True, sort_keys=False),
@@ -2257,7 +2259,10 @@ def get_scenario() -> dict:
             for slot, item in _load_scenarios().items()
         },
         "library_path": str(SCENARIO_DIR),
-        "slots": list(SCENARIO_SLOTS),
+        "slots": sorted(
+            set(SCENARIO_SLOTS) | set(_load_scenarios().keys()),
+            key=lambda v: (0, int(v)) if str(v).isdigit() else (1, str(v)),
+        ),
         "log": _scenario_log[-300:],
         "default": _load_scenario_default(),
         "settings_path": str(SCENARIO_SETTINGS),
@@ -2406,9 +2411,9 @@ def load_scenario_slot(req: ScenarioSlotRequest) -> dict:
 @app.post("/api/scenario/save_as")
 def save_scenario_slot(req: ScenarioSlotRequest) -> dict:
     data = _load_scenarios()
-    slot = str(req.slot)
-    if slot not in SCENARIO_SLOTS:
-        raise HTTPException(400, f"слот должен быть одним из {list(SCENARIO_SLOTS)}")
+    slot = str(req.slot).strip()
+    if not slot or "/" in slot or "\\" in slot or ".." in slot:
+        raise HTTPException(400, "недопустимое имя сценария")
     steps = [
         st.model_dump() for st in (req.steps or [])
         if st.cmd in SCENARIO_CMDS

@@ -848,7 +848,7 @@ async function setHold(enabled) {
 
 const scenarioState = {
   steps: [], commands: {}, loaded: false, library: {},
-  slots: [], defaultSlot: "", appliedDefault: false,
+  slots: [], defaultSlot: "", appliedDefault: false, dirty: false,
 };
 
 function scnDecimals(cmd) {
@@ -908,6 +908,7 @@ function scenarioSelect(row, step, idx) {
     step.cmd = sel.value;
     applyStepDefaults(step);
     renderScenarioRow(row, step, idx);
+    scenarioDirty();
   });
   return sel;
 }
@@ -981,12 +982,12 @@ function renderScenarioRow(row, step, idx) {
       isCycle ? "раз, 0 — ∞" : isPercent ? "% (по умолчанию из настроек)" : "мм",
     );
     if (isCycle) input.min = "0";
-    input.addEventListener("input", () => { step.value = Number(input.value); });
+    input.addEventListener("input", () => { step.value = Number(input.value); scenarioDirty(); });
     params.appendChild(input);
   }
   if (fields.includes("value2")) {
     const input = numberInput(step.value2, 1, "Y, мм");
-    input.addEventListener("input", () => { step.value2 = Number(input.value); });
+    input.addEventListener("input", () => { step.value2 = Number(input.value); scenarioDirty(); });
     params.appendChild(input);
   }
   if (fields.includes("dir")) {
@@ -999,7 +1000,7 @@ function renderScenarioRow(row, step, idx) {
       sel.appendChild(o);
     });
     sel.value = step.dir === "back" ? "back" : "forward";
-    sel.addEventListener("change", () => { step.dir = sel.value; });
+    sel.addEventListener("change", () => { step.dir = sel.value; scenarioDirty(); });
     params.appendChild(sel);
   }
   if (fields.includes("flag")) {
@@ -1012,7 +1013,7 @@ function renderScenarioRow(row, step, idx) {
       sel.appendChild(o);
     });
     sel.value = step.flag === "off" ? "off" : "on";
-    sel.addEventListener("change", () => { step.flag = sel.value; });
+    sel.addEventListener("change", () => { step.flag = sel.value; scenarioDirty(); });
     params.appendChild(sel);
   }
   if (fields.includes("mode") && step.cmd !== "wait_sensor") {
@@ -1025,7 +1026,7 @@ function renderScenarioRow(row, step, idx) {
       sel.appendChild(o);
     });
     sel.value = step.mode === "manual" ? "manual" : "auto";
-    sel.addEventListener("change", () => { step.mode = sel.value; });
+    sel.addEventListener("change", () => { step.mode = sel.value; scenarioDirty(); });
     params.appendChild(sel);
   }
   if (fields.includes("device")) {
@@ -1038,7 +1039,7 @@ function renderScenarioRow(row, step, idx) {
       sel.appendChild(o);
     });
     sel.value = step.device === "actuator" ? "actuator" : "conveyor";
-    sel.addEventListener("change", () => { step.device = sel.value; });
+    sel.addEventListener("change", () => { step.device = sel.value; scenarioDirty(); });
     params.appendChild(sel);
   }
   if (fields.includes("mode") && step.cmd === "wait_sensor") {
@@ -1051,7 +1052,7 @@ function renderScenarioRow(row, step, idx) {
       sel.appendChild(o);
     });
     sel.value = step.mode === "off" ? "off" : "on";
-    sel.addEventListener("change", () => { step.mode = sel.value; });
+    sel.addEventListener("change", () => { step.mode = sel.value; scenarioDirty(); });
     params.appendChild(sel);
   }
   if (fields.includes("text")) {
@@ -1060,12 +1061,12 @@ function renderScenarioRow(row, step, idx) {
     input.className = "num scn-text";
     input.placeholder = "например: G28 X или SET_PIN PIN=z_en VALUE=1";
     input.value = step.text || "";
-    input.addEventListener("input", () => { step.text = input.value; });
+    input.addEventListener("input", () => { step.text = input.value; scenarioDirty(); });
     params.appendChild(input);
   }
   if (fields.includes("ms")) {
     const input = numberInput(step.ms, 10, "мс");
-    input.addEventListener("input", () => { step.ms = Number(input.value); });
+    input.addEventListener("input", () => { step.ms = Number(input.value); scenarioDirty(); });
     params.appendChild(input);
   }
   row.appendChild(params);
@@ -1076,7 +1077,7 @@ function renderScenarioRow(row, step, idx) {
   note.placeholder = "комментарий";
   note.title = "Комментарий к шагу (сохраняется в сценарии)";
   note.value = step.note || "";
-  note.addEventListener("input", () => { step.note = note.value; });
+  note.addEventListener("input", () => { step.note = note.value; scenarioDirty(); });
   row.appendChild(note);
 
   const tools = document.createElement("div");
@@ -1114,6 +1115,7 @@ function renderScenarioRow(row, step, idx) {
   del.addEventListener("click", () => {
     scenarioState.steps.splice(idx, 1);
     renderScenario();
+    scenarioDirty();
   });
   row.appendChild(del);
 }
@@ -1322,6 +1324,7 @@ async function saveScenarioAs(slot) {
     });
     scenarioState.library[slot] = { title: d.title, steps: (d.steps || []).length };
     renderScenarioSlots();
+    scenarioState.dirty = false;
     setMsg("scnMsg", `Сохранено как сценарий ${slot}: ${d.title}, шагов ${(d.steps || []).length}`, true);
   } catch (e) {
     setMsg("scnMsg", "Ошибка сохранения: " + e.message, false);
@@ -1334,6 +1337,7 @@ async function saveScenario() {
       method: "PUT",
       body: JSON.stringify({ steps: scenarioState.steps }),
     });
+    scenarioState.dirty = false;
     setMsg("scnMsg", `ОК, сохранено шагов: ${d.steps.length}`, true);
   } catch (e) {
     setMsg("scnMsg", "Ошибка: " + e.message, false);
@@ -1359,11 +1363,18 @@ async function stopScenario() {
   }
 }
 
+function scenarioDirty() {
+  scenarioState.dirty = true;
+  const el = $("scnMsg");
+  if (el) el.textContent = "● есть несохранённые изменения — нажми «Сохранить» или «Сохранить как»";
+}
+
 function scenarioAdd() {
   const step = { cmd: "pause", ms: 1000 };
   applyStepDefaults(step);
   scenarioState.steps.push(step);
   renderScenario();
+  scenarioDirty();
 }
 
 async function enableMotion() {
@@ -1387,7 +1398,20 @@ function setCfgMsg(msg, isErr = false) {
   el.classList.toggle("err", !!isErr);
 }
 
+function confirmLeaveScenario() {
+  if (!scenarioState.dirty) return true;
+  return window.confirm("В сценарии есть несохранённые изменения. Уйти без сохранения?");
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (scenarioState.dirty) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
 function showTab(name) {
+  if (name !== "scenario" && scenarioState.dirty && !confirmLeaveScenario()) return;
   document.querySelectorAll(".tab").forEach((t) =>
     t.classList.toggle("active", t.dataset.tab === name));
   $("tab-pult").hidden = name !== "pult";

@@ -54,3 +54,6 @@ fp-info-cache
 
 # миграции старых конфигов
 config/*.migrated
+
+# бэкапы сценариев
+config/scenarios/*.bak
