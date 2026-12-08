@@ -79,8 +79,10 @@ function setBusy(b) {
   state.busy = b;
   document.querySelectorAll(".jogbtn, .chip, .btn").forEach((el) => (el.disabled = b));
   $("findXplus").disabled = b;
-  // стоп должен быть доступен всегда (кроме offline)
-  $("stop").disabled = state.last ? state.last.state === "offline" : false;
+  // стоп и прерывание доступны всегда (кроме offline)
+  const offline = state.last ? state.last.state === "offline" : false;
+  $("stop").disabled = offline;
+  $("stopMove").disabled = offline;
 }
 
 function render(s) {
@@ -634,6 +636,15 @@ async function setHold(enabled) {
   }
 }
 
+async function stopMove() {
+  try {
+    await api("/api/motion/stop", { method: "POST", body: "{}" });
+    log("Прерывание перемещения…");
+  } catch (e) {
+    log(e.message, true);
+  }
+}
+
 async function enableMotion() {
   if (state.busy) return;
   setBusy(true);
@@ -973,6 +984,7 @@ function bind() {
   $("homeY").addEventListener("click", () => homeAxis("y"));
   $("homeXY").addEventListener("click", () => homeAxis("xy"));
   $("restart").addEventListener("click", restartFirmware);
+  $("stopMove").addEventListener("click", stopMove);
   $("stop").addEventListener("click", emergencyStop);
   $("restartStack").addEventListener("click", restartStack);
 

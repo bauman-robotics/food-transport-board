@@ -191,6 +191,43 @@ def _start_endstop_poller() -> None:
 # --- режим «движение до датчика» -------------------------------------------
 _drive = {"actuator": 0, "conveyor": 0}  # 1 = вперёд, -1 = назад, 0 = стоп
 
+# Прерывание перемещения без M112: движения идут кусками по ~150 мс,
+# между кусками проверяется флаг. Так «Стоп» не требует перезапуска прошивки.
+_motion_cancel = threading.Event()
+
+
+def _move_chunks(plan, feed: float) -> dict:
+    """Выполнить перемещение кусками, прерываясь по флагу.
+
+    plan — список (буква оси, дельта) на весь ход; каждая итерация режет
+    дельты пропорционально оставшемуся пути и шлёт относительный G1.
+    """
+    total = math.hypot(*(abs(d) for _, d in plan)) or 0.0
+    chunk = max(0.2, min(5.0, abs(feed) / 60.0 * 0.15))
+    done = 0.0
+    cancelled = False
+    for axis, delta in plan:
+        remaining = abs(delta)
+        sign = 1.0 if delta >= 0 else -1.0
+        while remaining > 1e-6:
+            if _motion_cancel.is_set():
+                cancelled = True
+                break
+            step = min(chunk, remaining)
+            send_gcode(f"G91\nG1 {axis}{sign * step:.3f} F{abs(feed):.0f}\nG90", 30.0)
+            remaining -= step
+            done += step
+        if cancelled:
+            break
+    pos = current_position()
+    return {
+        "result": "ok",
+        "cancelled": cancelled,
+        "moved": round(done, 2),
+        "total": round(total, 2),
+        "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
+    }
+
 _edge = {
     "enabled": False,   # режим «до датчика» включён
     "blocked": False,   # датчик сработал, лента ждёт отпускания
@@ -1031,23 +1068,20 @@ def jog(req: JogRequest) -> dict:
             status_code=409,
             detail=info.get("state_message") or f"Klipper: {info.get('state')}",
         )
-    idx = AXIS_INDEX[req.axis]
-    pos = current_position()
-    target = pos[idx] + req.distance
     axis = req.axis.upper()
     feed = max(1.0, req.speed * 60.0)
-    script = f"G1 {axis}{target:.3f} F{feed:.0f}"
-    timeout = min(180.0, max(15.0, abs(req.distance) / max(req.speed, 0.1) + 10.0))
+    _motion_cancel.clear()
     try:
-        send_gcode(script, timeout)
+        return _move_chunks([(axis, req.distance)], feed)
     except HTTPException as exc:
         raise _friendly_gcode_error(exc)
-    new_pos = current_position()
-    return {
-        "result": "ok",
-        "script": script,
-        "position": {"x": new_pos[0], "y": new_pos[1], "z": new_pos[2]},
-    }
+
+
+@app.post("/api/motion/stop")
+def motion_stop() -> dict:
+    """Прервать текущее перемещение X/Y без M112 и перезапуска прошивки."""
+    _motion_cancel.set()
+    return {"result": "ok", "cancelled": True}
 
 
 @app.post("/api/actuator")
@@ -1218,22 +1252,33 @@ def move_xy(req: MoveXYRequest) -> dict:
         )
     if not all(map(math.isfinite, (req.dx, req.dy, req.speed))):
         raise HTTPException(400, "dx/dy/speed должны быть числами")
-    pos = current_position()
-    tx, ty = pos[0] + req.dx, pos[1] + req.dy
     feed = max(1.0, req.speed * 60.0)
-    script = f"G1 X{tx:.3f} Y{ty:.3f} F{feed:.0f}"
-    dist = math.hypot(req.dx, req.dy)
-    timeout = min(180.0, max(15.0, dist / max(req.speed, 0.1) + 10.0))
+    _motion_cancel.clear()
     try:
-        send_gcode(script, timeout)
+        # X и Y идут синхронно: режем обе дельты одним относительным G1
+        total = math.hypot(req.dx, req.dy)
+        chunk = max(0.2, min(5.0, req.speed * 0.15))
+        moved = 0.0
+        cancelled = False
+        while total - moved > 1e-6:
+            if _motion_cancel.is_set():
+                cancelled = True
+                break
+            k = min(chunk, total - moved) / total
+            send_gcode(
+                f"G91\nG1 X{req.dx * k:.3f} Y{req.dy * k:.3f} F{feed:.0f}\nG90", 30.0
+            )
+            moved += chunk if total - moved > chunk else total - moved
+        pos = current_position()
+        return {
+            "result": "ok",
+            "cancelled": cancelled,
+            "moved": round(moved, 2),
+            "total": round(total, 2),
+            "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
+        }
     except HTTPException as exc:
         raise _friendly_gcode_error(exc)
-    new_pos = current_position()
-    return {
-        "result": "ok",
-        "script": script,
-        "position": {"x": new_pos[0], "y": new_pos[1], "z": new_pos[2]},
-    }
 
 
 @app.post("/api/enable")
