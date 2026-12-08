@@ -334,6 +334,8 @@ async function loadMoveSettings() {
     const r = await api("/api/jog/settings");
     $("setMoveX").value = r.move_x ?? 0;
     $("setMoveY").value = r.move_y ?? 0;
+    if ($("setSpeedX")) $("setSpeedX").value = r.speed_x ?? 20;
+    if ($("setSpeedY")) $("setSpeedY").value = r.speed_y ?? 10;
     // стартовые значения из config/jog.yaml сразу подставляются в поля движения
     // на главной; «трогаем» их, чтобы первый render не затёр их позицией
     [["x", r.move_x], ["y", r.move_y]].forEach(([axis, value]) => {
@@ -358,6 +360,8 @@ async function saveMoveSettings() {
   const msg = $("moveMsg");
   const move_x = Number($("setMoveX").value);
   const move_y = Number($("setMoveY").value);
+  const speed_x = Number($("setSpeedX").value);
+  const speed_y = Number($("setSpeedY").value);
   if (!Number.isFinite(move_x) || !Number.isFinite(move_y)) {
     msg.classList.add("err");
     msg.textContent = "Нужны числа по X и Y";
@@ -366,7 +370,7 @@ async function saveMoveSettings() {
   try {
     const r = await api("/api/jog/settings", {
       method: "PUT",
-      body: JSON.stringify({ move_x, move_y }),
+      body: JSON.stringify({ move_x, move_y, speed_x, speed_y }),
     });
     [["x", r.move_x], ["y", r.move_y]].forEach(([axis, value]) => {
       const num = numEl(axis);
@@ -376,7 +380,8 @@ async function saveMoveSettings() {
       sliderTouched[axis] = true;
     });
     msg.classList.remove("err");
-    msg.textContent = `Сохранено в ${r.path} (старый — .bak)`;
+    msg.textContent =
+      `Сохранено в ${r.path}: X ${r.move_x} мм / ${r.speed_x} мм/с, Y ${r.move_y} мм / ${r.speed_y} мм/с`;
   } catch (e) {
     msg.classList.add("err");
     msg.textContent = e.message;

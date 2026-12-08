@@ -389,7 +389,7 @@
 
     <section class="card">
       <div class="cfg-head">
-        <span class="label">Значения перемещения</span>
+        <span class="label">Значения по умолчанию: позиции и скорости</span>
         <span class="cfg-path">config/jog.yaml</span>
       </div>
       <div class="cfg-row">
@@ -397,6 +397,12 @@
         <input id="setMoveX" type="number" step="0.5" class="num" placeholder="мм">
         <span class="label">Y</span>
         <input id="setMoveY" type="number" step="0.5" class="num" placeholder="мм">
+      </div>
+      <div class="cfg-row">
+        <span class="label">Скорость X</span>
+        <input id="setSpeedX" type="number" step="1" min="0.1" max="500" class="num" placeholder="мм/с">
+        <span class="label">Скорость Y</span>
+        <input id="setSpeedY" type="number" step="1" min="0.1" max="500" class="num" placeholder="мм/с">
       </div>
       <div class="cfg-actions">
         <button id="saveMove" class="btn green" data-tip="Записать значения в config/jog.yaml (старый — .bak)">Сохранить в конфиг файл</button>

@@ -12,8 +12,8 @@
 # После правки и «Применить» нужен «Перезапуск прошивки» (FIRMWARE_RESTART),
 # чтобы klippy перечитал printer.cfg/endstops.cfg.
 
-x_max: 68
-y_max: 19
+x_max: 100
+y_max: 180
 
 x_minus:
   label: "X−"

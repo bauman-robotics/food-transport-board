@@ -843,6 +843,8 @@ def _apply_printer_cfg(data: dict) -> list[str]:
 class JogSettingsRequest(BaseModel):
     move_x: float
     move_y: float
+    speed_x: float = 20.0
+    speed_y: float = 10.0
 
 
 class ScenarioStep(BaseModel):
@@ -1547,9 +1549,11 @@ def _load_jog_settings() -> dict:
         return {
             "move_x": float(data.get("move_x", 0.0)),
             "move_y": float(data.get("move_y", 0.0)),
+            "speed_x": float(data.get("speed_x", 20.0)),
+            "speed_y": float(data.get("speed_y", 10.0)),
         }
     except (TypeError, ValueError):
-        raise HTTPException(400, "jog.yaml: move_x/move_y должны быть числами")
+        raise HTTPException(400, "jog.yaml: move_x/move_y/speed_x/speed_y должны быть числами")
 
 
 @app.get("/api/jog/settings")
@@ -1562,18 +1566,29 @@ def put_jog_settings(req: JogSettingsRequest) -> dict:
     for name, value in (("move_x", req.move_x), ("move_y", req.move_y)):
         if not math.isfinite(value) or abs(value) > 10000:
             raise HTTPException(400, f"{name}: нужно число в пределах ±10000")
+    for name, value in (("speed_x", req.speed_x), ("speed_y", req.speed_y)):
+        if not math.isfinite(value) or value <= 0 or value > 500:
+            raise HTTPException(400, f"{name}: скорость от 0.1 до 500 мм/с")
     if JOG_YAML.exists():
         shutil.copy2(JOG_YAML, JOG_YAML.with_name(JOG_YAML.name + ".bak"))
     JOG_YAML.write_text(
-        "# Значения «Произвольно» для X и Y (пульт → Настройка).\n"
+        "# Значения по умолчанию для X и Y (пульт → Настройка).\n"
+        "#   move_x/move_y — стартовая цель на главной, мм\n"
+        "#   speed_x/speed_y — скорость перемещений по умолчанию, мм/с\n"
         f"move_x: {req.move_x:g}\n"
         f"move_y: {req.move_y:g}\n"
+        f"speed_x: {req.speed_x:g}\n"
+        f"speed_y: {req.speed_y:g}\n"
     )
+    _scenario_speed["x"] = req.speed_x
+    _scenario_speed["y"] = req.speed_y
     return {
         "result": "ok",
         "path": str(JOG_YAML),
         "move_x": req.move_x,
         "move_y": req.move_y,
+        "speed_x": req.speed_x,
+        "speed_y": req.speed_y,
     }
 
 
@@ -1961,7 +1976,15 @@ class ScenarioBreak(Exception):
 
 _scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
 _scenario_stop = threading.Event()
-_scenario_speed = {"x": 10.0, "y": 5.0, "conveyor": None, "actuator": None}
+_scenario_speed = {"x": None, "y": None, "conveyor": None, "actuator": None}
+
+
+def _scenario_axis_speed(axis: str) -> float:
+    """Скорость оси: из сценария, иначе — дефолт из config/jog.yaml."""
+    value = _scenario_speed.get(axis)
+    if value is None:
+        value = _load_jog_settings().get(f"speed_{axis}", 20.0 if axis == "x" else 10.0)
+    return max(0.1, float(value))
 
 
 def _scenario_drive_speed(device: str) -> float:
@@ -2040,7 +2063,7 @@ def _scenario_step(step: dict) -> str:
         return f"G28 {axis.upper()}"
     if cmd in ("speed_x", "speed_y"):
         key = "x" if cmd == "speed_x" else "y"
-        _scenario_speed[key] = max(0.1, _num(step.get("value"), _scenario_speed[key]))
+        _scenario_speed[key] = max(0.1, _num(step.get("value"), _scenario_axis_speed(key)))
         return f"скорость {key.upper()} = {_scenario_speed[key]:g} мм/с"
     if cmd in ("speed_conveyor", "speed_actuator"):
         key = "conveyor" if cmd == "speed_conveyor" else "actuator"
@@ -2051,12 +2074,12 @@ def _scenario_step(step: dict) -> str:
         target = _num(step.get("value"))
         pos = current_position()
         idx = AXIS_INDEX[key]
-        jog(JogRequest(axis=key, distance=target - pos[idx], speed=_scenario_speed[key]))
+        jog(JogRequest(axis=key, distance=target - pos[idx], speed=_scenario_axis_speed(key)))
         return f"{key.upper()} → {target:g} мм"
     if cmd == "move_xy":
         tx, ty = _num(step.get("value")), _num(step.get("value2"))
         pos = current_position()
-        move_xy(MoveXYRequest(dx=tx - pos[0], dy=ty - pos[1], speed=_scenario_speed["x"]))
+        move_xy(MoveXYRequest(dx=tx - pos[0], dy=ty - pos[1], speed=_scenario_axis_speed("x")))
         return f"XY → {tx:g}, {ty:g} мм"
     if cmd in ("edge_conveyor", "edge_actuator"):
         dev = "conveyor" if cmd == "edge_conveyor" else "actuator"
