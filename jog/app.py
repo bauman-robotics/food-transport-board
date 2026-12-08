@@ -798,6 +798,8 @@ def status() -> dict:
             button_states[name] = "—" if value is None else ("нажат" if value else "отпущен")
         entries = _entries_from(_query_endstop_states(), button_states)
         by_key = {e["key"]: e["state"] for e in entries}
+        # лампа в секции «Движение конвеера» должна обновляться и без режима
+        _edge["sensor"] = by_key.get("z_minus") == "нажат"
         endstops = {
             "x_min": by_key.get("x_minus", "—"),
             "x_plus": by_key.get("x_plus", "—"),
