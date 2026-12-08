@@ -164,7 +164,7 @@ def _endstop_poller() -> None:
     поэтому держим опрос в отдельном потоке, а API отдаёт последний снимок.
     """
     while True:
-        if _klippy_restarting.is_set():
+        if _klippy_restarting.is_set() or _moving.is_set():
             time.sleep(0.2)
             continue
         try:
@@ -289,52 +289,61 @@ _drive = {"actuator": 0, "conveyor": 0}  # 1 = вперёд, -1 = назад, 0 
 # Прерывание перемещения без M112: движения идут кусками по ~150 мс,
 # между кусками проверяется флаг. Так «Стоп» не требует перезапуска прошивки.
 _motion_cancel = threading.Event()
+_moving = threading.Event()
 
 
-def _move_chunks(plan, feed: float) -> dict:
-    """Выполнить перемещение кусками, прерываясь по флагу.
+def _run_move(deltas, speed_mms: float) -> dict:
+    """Перемещение кусками с окном очереди.
 
-    plan — список (буква оси, дельта) на весь ход; каждая итерация режет
-    дельты пропорционально оставшемуся пути и шлёт относительный G1.
+    deltas — [(буква оси, дельта), …] на весь ход.
+    Куски короткие (прерывание), но в очередь держим «окно» из нескольких
+    кусков: короткий провал Moonraker (опрос статуса ~250 мс) не останавливает
+    каретку. «Прервать» срабатывает за время, равное окну.
     """
-    total = math.hypot(*(abs(d) for _, d in plan)) or 0.0
-    speed_mms = abs(feed) / 60.0
-    chunk = max(0.2, min(5.0, speed_mms * 0.15))
-    done = 0.0
+    total = math.hypot(*[abs(d) for _, d in deltas]) or 0.0
+    pos = current_position()
+    if total <= 1e-9:
+        return {
+            "result": "ok", "cancelled": False, "moved": 0.0, "total": 0.0,
+            "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
+        }
+
+    speed = max(speed_mms, 0.05)
+    chunk_len = max(0.2, min(5.0, speed * 0.1))
+    chunk_time = chunk_len / speed
+    window = 4.0                      # сколько кусков держим впереди (≈0.4 с)
+    _motion_cancel.clear()
+    _moving.set()
+    moved = 0.0
+    sent = 0.0
     cancelled = False
-    for axis, delta in plan:
-        remaining = abs(delta)
-        sign = 1.0 if delta >= 0 else -1.0
-        while remaining > 1e-6:
+    started = time.monotonic()
+    try:
+        while moved < total - 1e-9:
             if _motion_cancel.is_set():
                 cancelled = True
                 break
-            step = min(chunk, remaining)
-            t0 = time.monotonic()
-            send_gcode(f"G91\nG1 {axis}{sign * step:.3f} F{abs(feed):.0f}\nG90", 30.0)
-            sent = time.monotonic() - t0
-            remaining -= step
-            # Держим очередь не глубже ~1 куска: следующий уходит чуть раньше
-            # конца текущего (Klipper сшивает их без остановки), но всё
-            # остальное время — пауза, чтобы «Прервать» успевало.
-            chunk_time = step / max(speed_mms, 0.05)
-            # шлём следующий кусок в середине текущего: очередь держится на
-            # 1–2 хода вперёд, Klipper не успевает затормозить — движение
-            # непрерывное, а «Прервать» срабатывает за ~1–2 куска
-            pause = chunk_time * 0.5 - sent
-            if pause > 0:
-                time.sleep(pause)
-            done += step
-        if cancelled:
-            break
+            consumed = (time.monotonic() - started) / chunk_time
+            if sent - consumed >= window:
+                time.sleep(chunk_time * 0.05)
+                continue
+            part = min(chunk_len, total - moved)
+            k = part / total
+            body = " ".join(f"{ax}{d * k:.4f}" for ax, d in deltas)
+            send_gcode(f"G91\nG1 {body} F{speed * 60.0:.0f}\nG90", 30.0)
+            moved += part
+            sent += 1
+    finally:
+        _moving.clear()
     pos = current_position()
     return {
         "result": "ok",
         "cancelled": cancelled,
-        "moved": round(done, 2),
+        "moved": round(moved, 2),
         "total": round(total, 2),
         "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
     }
+
 
 _edge = {
     "enabled": False,   # режим «до датчика» включён
@@ -385,7 +394,7 @@ def _edge_watch() -> None:
     только индикация и автоматический пуск, когда датчик отпущен.
     """
     while True:
-        if not _edge["enabled"]:
+        if not _edge["enabled"] or _moving.is_set():
             time.sleep(0.2)
             continue
         try:
@@ -924,8 +933,16 @@ def _axis_limits(ttl: float = 30.0) -> dict:
     return out
 
 
+_status_cache: dict = {"t": 0.0, "data": None}
+
+
 @app.get("/api/status")
 def status() -> dict:
+    # во время движения не грузим Moonraker: опрос статуса идёт раз в 0.8 с и
+    # каждый запрос может занять ~250 мс — этого хватает, чтобы каретка встала
+    cached = _status_cache
+    if _moving.is_set() and cached["data"] and time.monotonic() - cached["t"] < 3.0:
+        return cached["data"]
     try:
         info = moon("/printer/info")["result"]
         query = moon(
@@ -973,6 +990,9 @@ def status() -> dict:
             "drive": dict(_drive),
             "build": BUILD,
         }
+        _status_cache["data"] = payload
+        _status_cache["t"] = time.monotonic()
+        return payload
     except HTTPException as exc:
         return {
             "state": "offline",
@@ -1181,10 +1201,8 @@ def jog(req: JogRequest) -> dict:
             detail=info.get("state_message") or f"Klipper: {info.get('state')}",
         )
     axis = req.axis.upper()
-    feed = max(1.0, req.speed * 60.0)
-    _motion_cancel.clear()
     try:
-        return _move_chunks([(axis, req.distance)], feed)
+        return _run_move([(axis, req.distance)], max(0.1, req.speed))
     except HTTPException as exc:
         raise _friendly_gcode_error(exc)
 
@@ -1364,38 +1382,8 @@ def move_xy(req: MoveXYRequest) -> dict:
         )
     if not all(map(math.isfinite, (req.dx, req.dy, req.speed))):
         raise HTTPException(400, "dx/dy/speed должны быть числами")
-    feed = max(1.0, req.speed * 60.0)
-    _motion_cancel.clear()
     try:
-        # X и Y идут синхронно: режем обе дельты одним относительным G1
-        total = math.hypot(req.dx, req.dy)
-        chunk = max(0.2, min(5.0, req.speed * 0.15))
-        moved = 0.0
-        cancelled = False
-        while total - moved > 1e-6:
-            if _motion_cancel.is_set():
-                cancelled = True
-                break
-            part = min(chunk, total - moved)
-            k = part / total
-            t0 = time.monotonic()
-            send_gcode(
-                f"G91\nG1 X{req.dx * k:.3f} Y{req.dy * k:.3f} F{feed:.0f}\nG90", 30.0
-            )
-            sent = time.monotonic() - t0
-            moved += part
-            chunk_time = part / max(req.speed, 0.05)
-            pause = chunk_time * 0.5 - sent
-            if pause > 0:
-                time.sleep(pause)
-        pos = current_position()
-        return {
-            "result": "ok",
-            "cancelled": cancelled,
-            "moved": round(moved, 2),
-            "total": round(total, 2),
-            "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
-        }
+        return _run_move([("X", req.dx), ("Y", req.dy)], max(0.1, req.speed))
     except HTTPException as exc:
         raise _friendly_gcode_error(exc)
 
