@@ -830,6 +830,33 @@ function numberInput(value, step, placeholder) {
   return input;
 }
 
+function stepToYaml(step) {
+  const lines = [`- cmd: ${step.cmd}`];
+  const add = (key, value) => {
+    if (value === null || value === undefined || value === "") return;
+    lines.push(`  ${key}: ${value}`);
+  };
+  add("value", step.value);
+  add("value2", step.value2);
+  add("dir", step.dir);
+  add("flag", step.flag);
+  add("mode", step.mode);
+  add("ms", step.ms);
+  if (step.text) lines.push(`  text: "${String(step.text).replace(/"/g, '\\"')}"`);
+  return lines.join("\n");
+}
+
+async function copyScenarioStep(step) {
+  const yamlText = stepToYaml(step);
+  const label = (scenarioState.commands[step.cmd] || {}).label || step.cmd;
+  try {
+    await navigator.clipboard.writeText(yamlText);
+    setMsg("scnMsg", `Скопировано: ${label}`, true);
+  } catch (e) {
+    setMsg("scnMsg", "Не удалось скопировать, текст: " + yamlText.replace(/\n/g, " | "), false);
+  }
+}
+
 function renderScenarioRow(row, step, idx) {
   row.replaceChildren();
   const num = document.createElement("span");
@@ -838,6 +865,13 @@ function renderScenarioRow(row, step, idx) {
   row.appendChild(num);
 
   row.appendChild(scenarioSelect(row, step, idx));
+
+  const copy = document.createElement("button");
+  copy.className = "btn scenario-mini";
+  copy.textContent = "⧉";
+  copy.title = "Скопировать шаг в буфер обмена (YAML)";
+  copy.addEventListener("click", () => copyScenarioStep(step));
+  row.appendChild(copy);
 
   const params = document.createElement("div");
   params.className = "scenario-params";
