@@ -27,7 +27,7 @@ food-transport-board/    ← корень проекта (git), remote: bauman-r
   jog/        пульт наладки, FastAPI :8081  ← основная работа
   supervisor/ аренда serial, :8096 (в стеке Klipper не участвует)
   config/     printer.cfg, endstops.yaml, actuators.yaml (+ .cfg генерируются)
-  scripts/    0…6 + run.sh  (6_setup_env — подготовка машины)
+  scripts/    0…7 + run.sh  (6_setup_env — окружение, 7_usb_diag — порт/плата)
   docs/       State, Changelog, AGENTS, Список_компонентов, Kicad, скриншоты
   klipper/        клон Klipper v0.14.0   (в git не хранится)
   moonraker/      клон Moonraker v0.11.0 (в git не хранится)

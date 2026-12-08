@@ -5,6 +5,24 @@
 
 ---
 
+## 2025-12-08 — `scripts/7_usb_diag.sh` и Moonraker доступен по сети
+
+- Повод: на второй машине klippy писал `Unable to open serial port: [Errno 5]`,
+  а `5_board_status.sh` нашёл **две** копии пульта «в т.ч. от прежнего пути» —
+  значит, после переноса проекта остались хвосты процессов.
+- **`scripts/7_usb_diag.sh`**: устройство из `printer.cfg` и его наличие,
+  `/dev/ttyACM*`/`/dev/ttyUSB*`/`by-id`, кто держит порт (`fuser`, `lsof`),
+  хвосты `klippy/moonraker/uvicorn`, группа `dialout`, службы
+  `brltty`/`ModemManager`, `dmesg` по USB и **пробное открытие порта**
+  (обычное и exclusive); в конце — что делать при Errno 5 / 13 / отсутствии
+  устройства.
+- `config/moonraker.conf`: `host: 0.0.0.0` (было `127.0.0.1`) — иначе пульт с
+  другой машины (Windows) не подключится; доступ по-прежнему ограничен
+  `trusted_clients`.
+- В гайд по Windows добавлена проверка `ss -ltnp | grep 7125` и `ufw allow 7125`.
+
+---
+
 ## 2025-12-08 — инструкция по установке на Windows (`docs/Установка_Windows.md`)
 
 - Отдельный документ: что работает на Windows (только пульт), требования,
