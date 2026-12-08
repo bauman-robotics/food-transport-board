@@ -83,8 +83,7 @@ function setBusy(b) {
   const offline = state.last ? state.last.state === "offline" : false;
   $("stop").disabled = offline;
   // прерывать можно только пока движение идёт
-  const chunkedNow = (state.last && state.last.motion_mode) === "chunked";
-  $("stopMove").disabled = offline || !b || !chunkedNow;
+
 }
 
 function render(s) {
@@ -99,6 +98,8 @@ function render(s) {
   $("posX").textContent = fmt(s.position.x);
   $("posY").textContent = fmt(s.position.y);
   const lim = s.limits || {};
+  syncSlider("x", lim.x, s.position.x);
+  syncSlider("y", lim.y, s.position.y);
   $("limX").textContent = lim.x ? `${fmt(lim.x[0])}…${fmt(lim.x[1])}` : "";
   $("limY").textContent = lim.y ? `${fmt(lim.y[0])}…${fmt(lim.y[1])}` : "";
   $("vel").textContent = fmt(s.velocity);
@@ -150,8 +151,7 @@ function render(s) {
   $("moveX").disabled = !ready || state.busy || !hold;
   $("moveY").disabled = !ready || state.busy || !hold;
   $("moveXY").disabled = !ready || state.busy || !hold;
-  const chunked = (state.last && state.last.motion_mode) === "chunked";
-  $("stopMove").disabled = !state.busy || !chunked;
+
   $("actForward").disabled = !ready || state.busy;
   $("actBack").disabled = !ready || state.busy;
   $("actStop").disabled = !ready || state.busy;
@@ -343,6 +343,65 @@ function applyDefaultSpeeds(linear, conveyor) {
   }
 }
 
+/* --------------------------------------------------------- позиции X/Y */
+
+const sliderIds = { x: "slideX", y: "slideY" };
+const numIds = { x: "customX", y: "customY" };
+const sliderTouched = { x: false, y: false };
+
+function sliderEl(axis) {
+  return $(sliderIds[axis]);
+}
+
+function numEl(axis) {
+  return $(numIds[axis]);
+}
+
+function syncSlider(axis, range, position) {
+  const sl = sliderEl(axis);
+  if (!sl) return;
+  if (range) {
+    sl.min = String(range[0]);
+    sl.max = String(range[1]);
+    const lim = $(axis === "x" ? "axisLimX" : "axisLimY");
+    if (lim) lim.textContent = `${fmt(range[0])}…${fmt(range[1])} мм`;
+  }
+  sl.disabled = !state.last || state.last.state !== "ready" || state.busy;
+  if (!sliderTouched[axis]) {
+    const lo = Number(sl.min);
+    const hi = Number(sl.max);
+    const value = Math.min(Math.max(Number(position), lo), hi);
+    sl.value = String(value);
+    const num = numEl(axis);
+    if (num && document.activeElement !== num) num.value = String(value);
+  }
+}
+
+function onSliderInput(axis) {
+  const sl = sliderEl(axis);
+  if (!sl) return;
+  sliderTouched[axis] = true;
+  const num = numEl(axis);
+  if (num) num.value = sl.value;
+}
+
+function onNumInput(axis) {
+  const num = numEl(axis);
+  const sl = sliderEl(axis);
+  if (!num || !sl) return;
+  const v = Number(num.value);
+  if (!Number.isFinite(v)) return;
+  sliderTouched[axis] = true;
+  sl.value = String(Math.min(Math.max(v, Number(sl.min)), Number(sl.max)));
+}
+
+function targetOf(axis) {
+  const num = numEl(axis);
+  const sl = sliderEl(axis);
+  const raw = num && num.value !== "" ? Number(num.value) : Number(sl.value);
+  return Number.isFinite(raw) ? raw : Number(sl.value);
+}
+
 function setMsg(id, text, ok = true) {
   const el = $(id);
   if (!el) return;
@@ -519,14 +578,50 @@ async function actuator(action, device = "actuator") {
   }
 }
 
-async function moveXY() {
+async function moveAxis(axis) {
   if (state.busy) return;
-  const dx = Number($("customX").value);
-  const dy = Number($("customY").value);
-  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) {
-    log("Введи приращения по X и Y (одно может быть 0, оба нуля — нельзя).", true);
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
     return;
   }
+  if (!state.last.homed) {
+    log("Ось не хоумлена — нажми «Домой X/Y» или «Разрешить движение».", true);
+    return;
+  }
+  const target = targetOf(axis);
+  const current = Number(state.last.position[axis]);
+  const delta = target - current;
+  const range = (state.last.limits || {})[axis];
+  if (range && (target < range[0] || target > range[1])) {
+    log(`${axis.toUpperCase()}: ${target} вне пределов ${range[0]}…${range[1]}`, true);
+    return;
+  }
+  if (Math.abs(delta) < 1e-6) {
+    log(`${axis.toUpperCase()} уже в позиции ${fmt(target)}`);
+    return;
+  }
+  setBusy(true);
+  const btn = axis === "x" ? $("moveX") : $("moveY");
+  if (btn) btn.classList.add("green");
+  log(`G1 ${axis.toUpperCase()}${fmt(target)} @ ${state.speed} мм/с …`);
+  try {
+    const r = await api("/api/jog", {
+      method: "POST",
+      body: JSON.stringify({ axis, distance: delta, speed: state.speed }),
+    });
+    log(`ok · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
+    sliderTouched[axis] = false;
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    if (btn) btn.classList.remove("green");
+    setBusy(false);
+    await refresh();
+  }
+}
+
+async function moveXY() {
+  if (state.busy) return;
   if (!state.last || state.last.state !== "ready") {
     log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
     return;
@@ -536,64 +631,30 @@ async function moveXY() {
     log("Для XY нужны обе оси — нажми «Домой XY».", true);
     return;
   }
+  const tx = targetOf("x");
+  const ty = targetOf("y");
+  const dx = tx - Number(state.last.position.x);
+  const dy = ty - Number(state.last.position.y);
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+    log("Уже в выбранной позиции");
+    return;
+  }
   setBusy(true);
   const xyBtn = $("moveXY");
   if (xyBtn) xyBtn.classList.add("green");
-  log(`G1 X+${dx} Y+${dy} @ ${state.speed} мм/с …`);
+  log(`G1 X${fmt(tx)} Y${fmt(ty)} @ ${state.speed} мм/с …`);
   try {
     const r = await api("/api/move_xy", {
       method: "POST",
       body: JSON.stringify({ dx, dy, speed: state.speed }),
     });
-    log(`ok · ${r.script} · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
+    log(`ok · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
+    sliderTouched.x = false;
+    sliderTouched.y = false;
   } catch (e) {
     log(e.message, true);
   } finally {
-    setBusy(false);
-    await refresh();
-  }
-}
-
-async function withFlash(id, fn) {
-  const el = $(id);
-  if (el) el.classList.add("green");
-  try {
-    return await fn();
-  } finally {
-    if (el) el.classList.remove("green");
-  }
-}
-
-async function moveAxis(axis) {
-  if (state.busy) return;
-  const input = axis === "x" ? $("customX") : $("customY");
-  const value = Number(input.value);
-  if (!Number.isFinite(value) || value === 0) {
-    log(`Введи расстояние по ${axis.toUpperCase()}, мм (например 12.5 или -8).`, true);
-    return;
-  }
-  if (!state.last || state.last.state !== "ready") {
-    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
-    return;
-  }
-  if (!state.last.homed) {
-    log("Ось не хоумлена — нажми «Домой X/Y» или «Разрешить движение».", true);
-    return;
-  }
-  setBusy(true);
-  const btn = axis === "x" ? $("moveX") : $("moveY");
-  if (btn) btn.classList.add("green");
-  log(`G1 ${axis.toUpperCase()}${value > 0 ? "+" : ""}${value} @ ${state.speed} мм/с …`);
-  try {
-    const r = await api("/api/jog", {
-      method: "POST",
-      body: JSON.stringify({ axis, distance: value, speed: state.speed }),
-    });
-    log(`ok · ${r.script} · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
-  } catch (e) {
-    log(e.message, true);
-  } finally {
-    if (btn) btn.classList.remove("green");
+    if (xyBtn) xyBtn.classList.remove("green");
     setBusy(false);
     await refresh();
   }
@@ -637,15 +698,6 @@ async function setHold(enabled) {
   } finally {
     setBusy(false);
     await refresh();
-  }
-}
-
-async function stopMove() {
-  try {
-    await api("/api/motion/stop", { method: "POST", body: "{}" });
-    log("Прерывание перемещения…");
-  } catch (e) {
-    log(e.message, true);
   }
 }
 
@@ -943,6 +995,12 @@ function bind() {
     syncChips();
   });
 
+  ["x", "y"].forEach((axis) => {
+    const sl = sliderEl(axis);
+    const num = numEl(axis);
+    if (sl) sl.addEventListener("input", () => onSliderInput(axis));
+    if (num) num.addEventListener("input", () => onNumInput(axis));
+  });
   $("moveX").addEventListener("click", () => moveAxis("x"));
   $("moveY").addEventListener("click", () => moveAxis("y"));
   $("stepXMinus").addEventListener("click", () => jog("x", -1, $("stepXMinus")));
@@ -988,7 +1046,6 @@ function bind() {
   $("homeY").addEventListener("click", () => homeAxis("y"));
   $("homeXY").addEventListener("click", () => homeAxis("xy"));
   $("restart").addEventListener("click", restartFirmware);
-  $("stopMove").addEventListener("click", stopMove);
   $("stop").addEventListener("click", emergencyStop);
   $("restartStack").addEventListener("click", restartStack);
 

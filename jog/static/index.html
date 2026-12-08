@@ -77,25 +77,30 @@
   </section>
 
   <section class="card">
-    <div class="custom-grid">
-      <div class="custom-row">
+    <div class="axis-block">
+      <div class="axis-head">
         <span class="jog-label">X</span>
-        <input id="customX" type="number" step="0.5" class="num" placeholder="мм" title="Расстояние по X, мм; минус — в обратную сторону">
-        <button id="moveX" class="btn" data-tip="Переместить X на введённое расстояние">Переместить X</button>
+        <input id="customX" type="number" step="0.5" class="num num-small" placeholder="мм" title="Позиция по X, мм">
+        <span class="axis-lim" id="axisLimX">—</span>
       </div>
-      <div class="custom-row">
+      <input id="slideX" type="range" class="pos-slider" min="0" max="68" step="0.5" value="0" data-tip="Позиция по X, мм">
+      <button id="moveX" class="btn" data-tip="Переместить X в выбранную позицию">Переместить X</button>
+    </div>
+
+    <div class="axis-block">
+      <div class="axis-head">
         <span class="jog-label">Y</span>
-        <input id="customY" type="number" step="0.5" class="num" placeholder="мм" title="Расстояние по Y, мм; минус — в обратную сторону">
-        <button id="moveY" class="btn" data-tip="Переместить Y на введённое расстояние">Переместить Y</button>
+        <input id="customY" type="number" step="0.5" class="num num-small" placeholder="мм" title="Позиция по Y, мм">
+        <span class="axis-lim" id="axisLimY">—</span>
       </div>
+      <input id="slideY" type="range" class="pos-slider" min="0" max="19" step="0.5" value="0" data-tip="Позиция по Y, мм">
+      <button id="moveY" class="btn" data-tip="Переместить Y в выбранную позицию">Переместить Y</button>
     </div>
+
     <div class="custom-actions">
-      <button id="moveXY" class="btn" data-tip="Переместить X и Y одновременно на введённые приращения">Переместить XY</button>
+      <button id="moveXY" class="btn" data-tip="Переместить X и Y в выбранные позиции одновременно">Переместить XY</button>
     </div>
-    <div class="custom-actions">
-      <button id="stopMove" class="btn" data-tip="Прервать текущее перемещение X/Y без перезапуска прошивки">Прервать перемещение</button>
-    </div>
-    <div class="actions-note">минус — в обратную сторону; скорость из слайдера</div>
+    <div class="actions-note">слайдер — целевая позиция, мм</div>
   </section>
 
   <section class="card actions">

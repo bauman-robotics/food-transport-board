@@ -817,3 +817,35 @@ html { overflow: hidden; }
   padding: 0 14px;
   font-size: 13px;
 }
+
+
+/* --- слайдеры выбора позиции X/Y --- */
+.axis-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.axis-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.num-small { width: 90px; }
+
+.axis-lim {
+  color: #8a8784;
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.pos-slider {
+  width: 100%;
+  height: 18px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+
+.pos-slider:disabled { opacity: 0.45; cursor: default; }
