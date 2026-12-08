@@ -41,6 +41,8 @@ cd ~/projects/35_Dsh_Chipscale/food-transport-board
 
 ## Windows — только пульт
 
+Полная инструкция: [../docs/Установка_Windows.md](../docs/Установка_Windows.md).
+
 ```powershell
 .\scripts\setup_windows.cmd -Moon http://192.168.1.50:7125
 .\scripts\start_pult_windows.cmd              # 8081, адрес из .env.windows

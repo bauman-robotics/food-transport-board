@@ -13,6 +13,7 @@
 | [Changelog.md](Changelog.md) | что и зачем менялось |
 | [ТЗ.md](ТЗ.md) | исходная задача: механизм, датчики, требования |
 | [ЦИКЛ.md](ЦИКЛ.md) | спецификация основного цикла (шаги, датчики, параметры) |
+| [Установка_Windows.md](Установка_Windows.md) | пульт на Windows: Python, `setup_windows.cmd`, адрес Moonraker, проблемы |
 | [../scripts/README.md](../scripts/README.md) | скрипты и памятка «какой перезапуск выбрать» |
 | [../supervisor/README.md](../supervisor/README.md) | супервизор порта (8096): аренда serial, API. **В стеке Klipper не участвует** — порт держит klippy, при живом стеке `lease` вернёт 409 |
 | [Список_компонентов/README.md](Список_компонентов/README.md) | спецификация стенда; [Vref_A4988.md](Список_компонентов/02_Stepper_Drivers/Vref_A4988.md) — таблица токов |

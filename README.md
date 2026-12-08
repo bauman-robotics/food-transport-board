@@ -58,7 +58,8 @@ tests/          pytest
 ## Пульт на Windows (только пульт, без Klipper)
 
 Klipper и Moonraker работают **только на Linux-стенде** (там плата). На Windows
-можно поднять **только пульт наладки** — он подключается к Moonraker по сети:
+можно поднять **только пульт наладки** — он подключается к Moonraker по сети.
+Подробная инструкция: **[docs/Установка_Windows.md](docs/Установка_Windows.md)**.
 
 ```powershell
 .\scripts\setup_windows.cmd -Moon http://192.168.1.50:7125   # один раз: venv + зависимости
