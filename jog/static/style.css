@@ -1262,3 +1262,173 @@ body {
 @media (max-width: 1440px), (max-height: 900px) {
   .pos-hold-row .pos-limit { display: none; }
 }
+
+
+/* --- «Конфиг» в две колонки, чтобы страница влезала --- */
+#tab-cfg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+  align-items: start;
+}
+
+#tab-cfg .card {
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+#tab-cfg .cfg-head { margin-bottom: 6px; }
+
+/* сообщения в карточках — компактные, не на всю высоту */
+#tab-cfg .log,
+#tab-set .log {
+  min-height: 0;
+  padding: 6px 8px;
+  font-size: 11px;
+  max-height: 68px;
+  overflow-y: auto;
+}
+
+#tab-cfg .cfg-row { margin: 4px 0; }
+
+@media (max-width: 900px) {
+  #tab-cfg { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+/* --- полярность концевиков: две колонки, компактные строки --- */
+#polList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 14px;
+}
+
+#polList .pol-row {
+  gap: 6px;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
+}
+
+#polList .pol-name { width: 30px; font-size: 12px; }
+#polList .pol-pin { width: 48px; font-size: 11px; }
+#polList .pol-kind { display: none; }
+
+#polList .pol-chips { flex-wrap: nowrap; gap: 4px; min-width: 0; }
+
+#polList .chip {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  #polList { grid-template-columns: minmax(0, 1fr); }
+  #polList .chip { height: 22px; font-size: 10px; padding: 0 6px; }
+}
+
+
+/* --- «Конфиг»: строки не переносятся, селекты тянутся --- */
+#tab-cfg .cfg-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#tab-cfg .cfg-row .sel {
+  flex: 1 1 auto;
+  min-width: 110px;
+  width: auto;
+  height: 28px;
+  font-size: 12px;
+}
+
+#tab-cfg .cfg-row .num {
+  width: 90px;
+  flex: 0 0 auto;
+}
+
+#tab-cfg .cfg-head {
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#tab-cfg .cfg-head .label { font-size: 12px; }
+
+#tab-cfg .cfg-head .cfg-path {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 55%;
+}
+
+@media (max-width: 1180px), (max-height: 820px) {
+  #tab-cfg .cfg-head .cfg-path { display: none; }
+  #tab-cfg .cfg-row .cfg-path { display: none; }
+  #tab-cfg .log { max-height: 44px; }
+}
+
+
+/* подписи в конфиге в одну строку */
+#tab-cfg .cfg-row .label,
+#tab-cfg .cfg-head .label {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+#tab-cfg .pol-row { min-width: 0; }
+#tab-cfg .pol-chips { min-width: 0; }
+
+
+/* --- «Настройка» тоже в две колонки --- */
+#tab-set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+  align-items: start;
+}
+
+#tab-set .card { min-width: 0; padding: 10px 12px; }
+#tab-set .cfg-head { margin-bottom: 6px; }
+#tab-set .cfg-head .label { font-size: 12px; white-space: nowrap; }
+#tab-set .cfg-row { margin: 4px 0; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 900px) {
+  #tab-set { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+/* --- «Настройка»: подписи в строку, селекты тянутся --- */
+#tab-set .cfg-row .label,
+#tab-set .cfg-head .label {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+#tab-set .cfg-row .sel {
+  flex: 1 1 auto;
+  min-width: 110px;
+  width: auto;
+  height: 28px;
+  font-size: 12px;
+}
+
+#tab-set .cfg-row .num { width: 90px; flex: 0 0 auto; }
+
+#tab-set .cfg-head .cfg-path {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50%;
+}
+
+@media (max-width: 1180px), (max-height: 820px) {
+  #tab-set .cfg-head .cfg-path { display: none; }
+}
