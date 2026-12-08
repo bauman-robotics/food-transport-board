@@ -1,0 +1,22 @@
+steps:
+- cmd: speed_x
+  value: 20.0
+  value2: null
+  dir: null
+  flag: null
+  mode: null
+  ms: null
+- cmd: pause
+  value: null
+  value2: null
+  dir: null
+  flag: null
+  mode: null
+  ms: 300.0
+- cmd: edge_conveyor
+  value: null
+  value2: null
+  dir: null
+  flag: 'on'
+  mode: null
+  ms: null

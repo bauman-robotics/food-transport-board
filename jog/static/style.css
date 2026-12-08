@@ -849,3 +849,50 @@ html { overflow: hidden; }
 }
 
 .pos-slider:disabled { opacity: 0.45; cursor: default; }
+
+
+/* --- сценарий --- */
+.scenario-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.scenario-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+
+.scenario-row.active {
+  border-color: var(--green);
+  box-shadow: 0 0 0 1px var(--green) inset;
+}
+
+.scenario-num {
+  min-width: 26px;
+  text-align: right;
+  color: #8a8784;
+  font-variant-numeric: tabular-nums;
+}
+
+.scenario-row .sel { min-width: 320px; }
+
+.scenario-params {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.scenario-params .num { width: 110px; }
+
+.scenario-del {
+  margin-left: auto;
+  flex: 0 0 auto;
+}

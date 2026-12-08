@@ -845,6 +845,20 @@ class JogSettingsRequest(BaseModel):
     move_y: float
 
 
+class ScenarioStep(BaseModel):
+    cmd: str
+    value: float | None = None
+    value2: float | None = None
+    dir: str | None = None
+    flag: str | None = None
+    mode: str | None = None
+    ms: float | None = None
+
+
+class ScenarioRequest(BaseModel):
+    steps: list[ScenarioStep]
+
+
 class EdgeModeRequest(BaseModel):
     enabled: bool
     device: str = Field("conveyor", pattern="^(conveyor|actuator)$")
@@ -1002,6 +1016,7 @@ def status() -> dict:
                 for dev, st in _edge.items()
             },
             "drive": dict(_drive),
+            "scenario": dict(_scenario),
             "build": BUILD,
         }
         _status_cache["data"] = payload
@@ -1029,6 +1044,7 @@ def status() -> dict:
                 for dev, st in _edge.items()
             },
             "drive": dict(_drive),
+            "scenario": dict(_scenario),
             "build": BUILD,
         }
 
@@ -1699,6 +1715,197 @@ def apply_actuators() -> dict:
         "state": state,
         "text": text,
     }
+
+
+# --------------------------------------------------------------- сценарий
+# Нумерованный список команд цикла. Хранится в config/scenario.yaml,
+# выполняется в отдельном потоке; шаги можно прервать кнопкой «Стоп».
+
+SCENARIO_YAML = PROJECT / "config" / "scenario.yaml"
+
+SCENARIO_CMDS: dict[str, dict] = {
+    "home_x": {"label": "Домой X", "params": []},
+    "home_y": {"label": "Домой Y", "params": []},
+    "home_xy": {"label": "Домой X, Y", "params": []},
+    "speed_x": {"label": "Скорость по X", "params": ["value"]},
+    "speed_y": {"label": "Скорость по Y", "params": ["value"]},
+    "move_x": {"label": "Движение по X к координате", "params": ["value"]},
+    "move_y": {"label": "Движение по Y к координате", "params": ["value"]},
+    "move_xy": {"label": "Движение по XY к координате", "params": ["value", "value2"]},
+    "edge_conveyor": {"label": "Флаг: до датчика — конвейер", "params": ["flag"]},
+    "edge_actuator": {"label": "Флаг: до датчика — захват", "params": ["flag"]},
+    "resume_conveyor": {"label": "После датчика — конвейер", "params": ["mode"]},
+    "resume_actuator": {"label": "После датчика — захват", "params": ["mode"]},
+    "actuator_move": {"label": "Захват: вперёд/назад", "params": ["dir"]},
+    "conveyor_move": {"label": "Конвейер: вперёд/назад", "params": ["dir"]},
+    "pause": {"label": "Пауза", "params": ["ms"]},
+}
+
+_scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
+_scenario_stop = threading.Event()
+_scenario_speed = {"x": 10.0, "y": 5.0}
+
+
+def _load_scenario() -> list[dict]:
+    try:
+        raw = yaml.safe_load(SCENARIO_YAML.read_text()) or {}
+    except (OSError, yaml.YAMLError):
+        return []
+    steps = raw.get("steps") if isinstance(raw, dict) else None
+    if not isinstance(steps, list):
+        return []
+    out = []
+    for st in steps:
+        if not isinstance(st, dict):
+            continue
+        cmd = str(st.get("cmd", ""))
+        if cmd not in SCENARIO_CMDS:
+            continue
+        out.append({
+            "cmd": cmd,
+            "value": st.get("value"),
+            "value2": st.get("value2"),
+            "dir": st.get("dir"),
+            "flag": st.get("flag"),
+            "mode": st.get("mode"),
+            "ms": st.get("ms"),
+        })
+    return out
+
+
+def _save_scenario(steps: list[dict]) -> None:
+    SCENARIO_YAML.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SCENARIO_YAML.with_suffix(".yaml.tmp")
+    tmp.write_text(
+        yaml.safe_dump({"steps": steps}, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    tmp.replace(SCENARIO_YAML)
+
+
+def _num(value, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _scenario_step(step: dict) -> str:
+    """Выполнить один шаг сценария, вернуть описание для лога."""
+    cmd = step["cmd"]
+    if cmd in ("home_x", "home_y", "home_xy"):
+        axis = {"home_x": "x", "home_y": "y", "home_xy": "xy"}[cmd]
+        home(HomeRequest(axis=axis))
+        return f"G28 {axis.upper()}"
+    if cmd in ("speed_x", "speed_y"):
+        key = "x" if cmd == "speed_x" else "y"
+        _scenario_speed[key] = max(0.1, _num(step.get("value"), _scenario_speed[key]))
+        return f"скорость {key.upper()} = {_scenario_speed[key]:g} мм/с"
+    if cmd in ("move_x", "move_y"):
+        key = "x" if cmd == "move_x" else "y"
+        target = _num(step.get("value"))
+        pos = current_position()
+        idx = AXIS_INDEX[key]
+        jog(JogRequest(axis=key, distance=target - pos[idx], speed=_scenario_speed[key]))
+        return f"{key.upper()} → {target:g} мм"
+    if cmd == "move_xy":
+        tx, ty = _num(step.get("value")), _num(step.get("value2"))
+        pos = current_position()
+        move_xy(MoveXYRequest(dx=tx - pos[0], dy=ty - pos[1], speed=_scenario_speed["x"]))
+        return f"XY → {tx:g}, {ty:g} мм"
+    if cmd in ("edge_conveyor", "edge_actuator"):
+        dev = "conveyor" if cmd == "edge_conveyor" else "actuator"
+        on = str(step.get("flag") or "on").lower() in ("on", "1", "true", "вкл")
+        set_edge(EdgeModeRequest(device=dev, enabled=on))
+        return f"режим до датчика ({dev}) {'вкл' if on else 'выкл'}"
+    if cmd in ("resume_conveyor", "resume_actuator"):
+        dev = "conveyor" if cmd == "resume_conveyor" else "actuator"
+        mode = "manual" if str(step.get("mode")).lower() == "manual" else "auto"
+        key = "edge_resume" if dev == "conveyor" else "edge_resume_linear"
+        put_actuators(ActuatorsRequest(**{key: mode}))
+        return f"после датчика ({dev}): {mode}"
+    if cmd in ("actuator_move", "conveyor_move"):
+        dev = "actuator" if cmd == "actuator_move" else "conveyor"
+        direction = "back" if str(step.get("dir")).lower() == "back" else "forward"
+        speed = _scenario_speed["x"] / 100.0 if dev == "conveyor" else 0.15
+        actuator(ActuatorRequest(device=dev, action=direction, speed=speed))
+        return f"{dev}: {direction}"
+    if cmd == "pause":
+        ms = max(0, int(_num(step.get("ms"), 0)))
+        end = time.monotonic() + ms / 1000.0
+        while time.monotonic() < end:
+            if _scenario_stop.is_set():
+                raise HTTPException(409, "сценарий остановлен")
+            time.sleep(0.02)
+        return f"пауза {ms} мс"
+    raise HTTPException(400, f"неизвестная команда {cmd}")
+
+
+def _scenario_worker(steps: list[dict]) -> None:
+    global _scenario
+    _scenario.update(state="running", index=0, total=len(steps), message="", error="")
+    try:
+        for i, step in enumerate(steps, start=1):
+            if _scenario_stop.is_set():
+                break
+            _scenario["index"] = i
+            desc = _scenario_step(step)
+            _scenario["message"] = f"{i}/{len(steps)}: {desc}"
+        if _scenario_stop.is_set():
+            _scenario.update(state="idle", message="остановлен")
+        else:
+            _scenario.update(state="idle", message="сценарий выполнен")
+    except HTTPException as exc:
+        _scenario.update(state="error", error=str(exc.detail), message=str(exc.detail))
+    except Exception as exc:  # noqa: BLE001
+        _scenario.update(state="error", error=str(exc), message=str(exc))
+    finally:
+        _scenario_stop.clear()
+
+
+@app.get("/api/scenario")
+def get_scenario() -> dict:
+    return {
+        "steps": _load_scenario(),
+        "commands": SCENARIO_CMDS,
+        "speed": dict(_scenario_speed),
+        "status": dict(_scenario),
+        "path": str(SCENARIO_YAML),
+    }
+
+
+@app.put("/api/scenario")
+def put_scenario(req: ScenarioRequest) -> dict:
+    steps = []
+    for st in req.steps:
+        item = st.model_dump()
+        if item["cmd"] not in SCENARIO_CMDS:
+            raise HTTPException(400, f"неизвестная команда {item['cmd']}")
+        steps.append(item)
+    _save_scenario(steps)
+    return {"result": "ok", "steps": steps, "path": str(SCENARIO_YAML)}
+
+
+@app.post("/api/scenario/run")
+def run_scenario() -> dict:
+    if _scenario["state"] == "running":
+        raise HTTPException(409, "сценарий уже выполняется")
+    steps = _load_scenario()
+    if not steps:
+        raise HTTPException(400, "сценарий пуст")
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(409, info.get("state_message") or f"Klipper: {info.get('state')}")
+    _scenario_stop.clear()
+    threading.Thread(target=_scenario_worker, args=(steps,), daemon=True).start()
+    return {"result": "ok", "total": len(steps)}
+
+
+@app.post("/api/scenario/stop")
+def stop_scenario() -> dict:
+    _scenario_stop.set()
+    return {"result": "ok"}
+
 
 
 @app.post("/api/restart_stack")

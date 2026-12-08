@@ -739,6 +739,205 @@ async function setHold(enabled) {
   }
 }
 
+
+/* ----------------------------------------------------------- сценарий */
+
+const scenarioState = { steps: [], commands: {}, loaded: false };
+
+function scnDecimals(cmd) {
+  return ["pause", "speed_x", "speed_y"].includes(cmd) ? 0 : 1;
+}
+
+function applyStepDefaults(step) {
+  const cmd = step.cmd;
+  if (cmd.startsWith("speed_") && step.value == null) step.value = 10;
+  if (cmd.startsWith("move_") && step.value == null) step.value = 0;
+  if (cmd === "move_xy") {
+    if (step.value == null) step.value = Number(state.last?.position?.x ?? 0);
+    if (step.value2 == null) step.value2 = Number(state.last?.position?.y ?? 0);
+  }
+  if (cmd === "pause" && step.ms == null) step.ms = 1000;
+  if (cmd === "edge_conveyor" || cmd === "edge_actuator") step.flag = step.flag || "on";
+  if (cmd === "resume_conveyor" || cmd === "resume_actuator") step.mode = step.mode || "auto";
+  if (cmd === "actuator_move" || cmd === "conveyor_move") step.dir = step.dir || "forward";
+}
+
+function scenarioSelect(row, step, idx) {
+  const sel = document.createElement("select");
+  sel.className = "sel";
+  Object.entries(scenarioState.commands).forEach(([key, info]) => {
+    const opt = document.createElement("option");
+    opt.value = key;
+    opt.textContent = info.label;
+    sel.appendChild(opt);
+  });
+  sel.value = step.cmd;
+  sel.addEventListener("change", () => {
+    step.cmd = sel.value;
+    applyStepDefaults(step);
+    renderScenarioRow(row, step, idx);
+  });
+  return sel;
+}
+
+function numberInput(value, step, placeholder) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.className = "num";
+  input.step = String(step);
+  input.placeholder = placeholder;
+  if (value !== null && value !== undefined) input.value = String(value);
+  return input;
+}
+
+function renderScenarioRow(row, step, idx) {
+  row.replaceChildren();
+  const num = document.createElement("span");
+  num.className = "scenario-num";
+  num.textContent = String(idx + 1);
+  row.appendChild(num);
+
+  row.appendChild(scenarioSelect(row, step, idx));
+
+  const params = document.createElement("div");
+  params.className = "scenario-params";
+  const info = scenarioState.commands[step.cmd] || { params: [] };
+  const fields = info.params || [];
+
+  if (fields.includes("value")) {
+    const input = numberInput(step.value, scnDecimals(step.cmd), "мм");
+    input.addEventListener("input", () => { step.value = Number(input.value); });
+    params.appendChild(input);
+  }
+  if (fields.includes("value2")) {
+    const input = numberInput(step.value2, 1, "Y, мм");
+    input.addEventListener("input", () => { step.value2 = Number(input.value); });
+    params.appendChild(input);
+  }
+  if (fields.includes("dir")) {
+    const sel = document.createElement("select");
+    sel.className = "sel sel-small";
+    ["forward", "back"].forEach((v) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = v === "forward" ? "вперёд" : "назад";
+      sel.appendChild(o);
+    });
+    sel.value = step.dir === "back" ? "back" : "forward";
+    sel.addEventListener("change", () => { step.dir = sel.value; });
+    params.appendChild(sel);
+  }
+  if (fields.includes("flag")) {
+    const sel = document.createElement("select");
+    sel.className = "sel sel-small";
+    [["on", "включить"], ["off", "выключить"]].forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = label;
+      sel.appendChild(o);
+    });
+    sel.value = step.flag === "off" ? "off" : "on";
+    sel.addEventListener("change", () => { step.flag = sel.value; });
+    params.appendChild(sel);
+  }
+  if (fields.includes("mode")) {
+    const sel = document.createElement("select");
+    sel.className = "sel sel-small";
+    [["auto", "ехать дальше"], ["manual", "ждать команды"]].forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = label;
+      sel.appendChild(o);
+    });
+    sel.value = step.mode === "manual" ? "manual" : "auto";
+    sel.addEventListener("change", () => { step.mode = sel.value; });
+    params.appendChild(sel);
+  }
+  if (fields.includes("ms")) {
+    const input = numberInput(step.ms, 10, "мс");
+    input.addEventListener("input", () => { step.ms = Number(input.value); });
+    params.appendChild(input);
+  }
+  row.appendChild(params);
+
+  const del = document.createElement("button");
+  del.className = "btn red scenario-del";
+  del.textContent = "Удалить";
+  del.addEventListener("click", () => {
+    scenarioState.steps.splice(idx, 1);
+    renderScenario();
+  });
+  row.appendChild(del);
+}
+
+function renderScenario() {
+  const box = $("scenarioRows");
+  if (!box) return;
+  box.replaceChildren();
+  scenarioState.steps.forEach((step, idx) => {
+    const row = document.createElement("div");
+    row.className = "scenario-row";
+    renderScenarioRow(row, step, idx);
+    box.appendChild(row);
+  });
+  if (!scenarioState.steps.length) {
+    const empty = document.createElement("div");
+    empty.className = "actions-note";
+    empty.textContent = "Пока пусто — нажми «Добавить шаг».";
+    box.appendChild(empty);
+  }
+}
+
+async function loadScenario() {
+  try {
+    const d = await api("/api/scenario");
+    scenarioState.commands = d.commands || {};
+    scenarioState.steps = d.steps || [];
+    scenarioState.loaded = true;
+    renderScenario();
+    setMsg("scnMsg", "Загружено шагов: " + scenarioState.steps.length, true);
+  } catch (e) {
+    setMsg("scnMsg", "Ошибка загрузки: " + e.message, false);
+  }
+}
+
+async function saveScenario() {
+  try {
+    const d = await api("/api/scenario", {
+      method: "PUT",
+      body: JSON.stringify({ steps: scenarioState.steps }),
+    });
+    setMsg("scnMsg", `ОК, сохранено шагов: ${d.steps.length}`, true);
+  } catch (e) {
+    setMsg("scnMsg", "Ошибка: " + e.message, false);
+  }
+}
+
+async function runScenario() {
+  try {
+    const d = await api("/api/scenario/run", { method: "POST", body: "{}" });
+    setMsg("scnMsg", `Пуск: шагов ${d.total}`, true);
+  } catch (e) {
+    setMsg("scnMsg", "Ошибка: " + e.message, false);
+  }
+}
+
+async function stopScenario() {
+  try {
+    await api("/api/scenario/stop", { method: "POST", body: "{}" });
+    setMsg("scnMsg", "Остановка сценария…", true);
+  } catch (e) {
+    setMsg("scnMsg", "Ошибка: " + e.message, false);
+  }
+}
+
+function scenarioAdd() {
+  const step = { cmd: "pause", ms: 1000 };
+  applyStepDefaults(step);
+  scenarioState.steps.push(step);
+  renderScenario();
+}
+
 async function enableMotion() {
   if (state.busy) return;
   setBusy(true);
@@ -766,7 +965,9 @@ function showTab(name) {
   $("tab-pult").hidden = name !== "pult";
   $("tab-cfg").hidden = name !== "cfg";
   $("tab-set").hidden = name !== "set";
+  $("tab-scenario").hidden = name !== "scenario";
   if (name === "cfg" && !state.cfgLoaded) loadConfig();
+  if (name === "scenario" && !scenarioState.loaded) loadScenario();
   if (name !== "set") stopEsLive();
 }
 
@@ -1081,6 +1282,12 @@ function bind() {
   $("loadMove").addEventListener("click", loadMoveSettings);
   $("holdOn").addEventListener("click", () => setHold(true));
   $("holdOff").addEventListener("click", () => setHold(false));
+  if ($("scnAdd")) {
+    $("scnAdd").addEventListener("click", scenarioAdd);
+    $("scnSave").addEventListener("click", saveScenario);
+    $("scnRun").addEventListener("click", runScenario);
+    $("scnStop").addEventListener("click", stopScenario);
+  }
   $("enable").addEventListener("click", enableMotion);
   $("homeX").addEventListener("click", () => homeAxis("x"));
   $("homeY").addEventListener("click", () => homeAxis("y"));

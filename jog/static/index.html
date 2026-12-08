@@ -22,6 +22,7 @@
     <button class="tab active" data-tab="pult" data-tip="Пульт: джог X/Y, удержание, концевики, стек" data-tip-pos="bottom">Пульт</button>
     <button class="tab" data-tab="cfg" data-tip="Конфиг: полярность концевиков, лимиты X/Y" data-tip-pos="bottom">Конфиг</button>
     <button class="tab" data-tab="set" data-tip="Настройка: прочитать состояние концевиков" data-tip-pos="bottom">Настройка</button>
+    <button class="tab" data-tab="scenario" data-tip="Сценарий: нумерованный список команд цикла" data-tip-pos="bottom">Сценарий</button>
   </div>
 
   <div id="tab-pult">
@@ -200,6 +201,23 @@
   </div>
   <div id="log" class="log"></div>
   </div>
+  </div>
+
+  <div id="tab-scenario" hidden>
+    <section class="card">
+      <div class="cfg-head">
+        <span class="label">Сценарий цикла</span>
+        <span class="cfg-path">config/scenario.yaml</span>
+      </div>
+      <div id="scenarioRows" class="scenario-rows"></div>
+      <div class="cfg-actions">
+        <button id="scnAdd" class="btn" data-tip="Добавить шаг в конец">Добавить шаг</button>
+        <button id="scnSave" class="btn green" data-tip="Записать сценарий в config/scenario.yaml">Сохранить</button>
+        <button id="scnRun" class="btn" data-tip="Выполнить сценарий с первой строки">Пуск</button>
+        <button id="scnStop" class="btn red" data-tip="Прервать выполнение сценария">Стоп</button>
+      </div>
+      <div id="scnMsg" class="log">—</div>
+    </section>
   </div>
 
   <div id="tab-cfg" hidden>
