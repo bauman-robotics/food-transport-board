@@ -282,8 +282,18 @@ async function loadMoveSettings() {
     const r = await api("/api/jog/settings");
     $("setMoveX").value = r.move_x ?? 0;
     $("setMoveY").value = r.move_y ?? 0;
-    $("customX").value = r.move_x ?? 0;
-    $("customY").value = r.move_y ?? 0;
+    // стартовые значения из config/jog.yaml сразу подставляются в поля движения
+    // на главной; «трогаем» их, чтобы первый render не затёр их позицией
+    [["x", r.move_x], ["y", r.move_y]].forEach(([axis, value]) => {
+      const num = numEl(axis);
+      const sl = sliderEl(axis);
+      if (num) num.value = value ?? 0;
+      if (sl) {
+        const v = Number(value ?? 0);
+        sl.value = String(Math.min(Math.max(v, Number(sl.min)), Number(sl.max)));
+      }
+      sliderTouched[axis] = true;
+    });
     msg.classList.remove("err");
     msg.textContent = "Загружено из config/jog.yaml";
   } catch (e) {
@@ -306,8 +316,13 @@ async function saveMoveSettings() {
       method: "PUT",
       body: JSON.stringify({ move_x, move_y }),
     });
-    $("customX").value = r.move_x;
-    $("customY").value = r.move_y;
+    [["x", r.move_x], ["y", r.move_y]].forEach(([axis, value]) => {
+      const num = numEl(axis);
+      const sl = sliderEl(axis);
+      if (num) num.value = value;
+      if (sl) sl.value = String(value);
+      sliderTouched[axis] = true;
+    });
     msg.classList.remove("err");
     msg.textContent = `Сохранено в ${r.path} (старый — .bak)`;
   } catch (e) {
