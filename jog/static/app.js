@@ -867,6 +867,7 @@ function applyStepDefaults(step) {
   if (cmd === "cycle" && step.value == null) step.value = 1;
   if (cmd === "wait_sensor") {
     step.device = step.device || "conveyor";
+    step.mode = step.mode || "on";
     if (step.ms == null) step.ms = 15000;
   }
   if (cmd === "edge_conveyor" || cmd === "edge_actuator") step.flag = step.flag || "on";
@@ -1013,7 +1014,7 @@ function renderScenarioRow(row, step, idx) {
     sel.addEventListener("change", () => { step.flag = sel.value; });
     params.appendChild(sel);
   }
-  if (fields.includes("mode")) {
+  if (fields.includes("mode") && step.cmd !== "wait_sensor") {
     const sel = document.createElement("select");
     sel.className = "sel sel-small";
     [["auto", "ехать дальше"], ["manual", "ждать команды"]].forEach(([v, label]) => {
@@ -1037,6 +1038,19 @@ function renderScenarioRow(row, step, idx) {
     });
     sel.value = step.device === "actuator" ? "actuator" : "conveyor";
     sel.addEventListener("change", () => { step.device = sel.value; });
+    params.appendChild(sel);
+  }
+  if (fields.includes("mode") && step.cmd === "wait_sensor") {
+    const sel = document.createElement("select");
+    sel.className = "sel sel-small";
+    [["on", "срабатывания"], ["off", "освобождения"]].forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = label;
+      sel.appendChild(o);
+    });
+    sel.value = step.mode === "off" ? "off" : "on";
+    sel.addEventListener("change", () => { step.mode = sel.value; });
     params.appendChild(sel);
   }
   if (fields.includes("text")) {

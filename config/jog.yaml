@@ -3,5 +3,5 @@
 #   speed_x/speed_y — скорость перемещений по умолчанию, мм/с
 move_x: 99
 move_y: 179
-speed_x: 20
-speed_y: 10
+speed_x: 40
+speed_y: 40

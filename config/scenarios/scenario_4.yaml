@@ -14,6 +14,11 @@ steps:
   mode: manual
 - cmd: edge_conveyor
   flag: 'on'
+- cmd: wait_sensor
+  device: conveyor
+  mode: 'off'
+  ms: 15000
+  note: датчик должен быть свободен
 - cmd: conveyor_move
   dir: forward
   note: подаём коробку
@@ -30,6 +35,11 @@ steps:
   mode: manual
 - cmd: edge_actuator
   flag: 'on'
+- cmd: wait_sensor
+  device: actuator
+  mode: 'off'
+  ms: 15000
+  note: датчик захвата должен быть свободен
 - cmd: actuator_move
   dir: forward
 - cmd: wait_sensor

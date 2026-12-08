@@ -1958,7 +1958,7 @@ SCENARIO_CMDS: dict[str, dict] = {
     },
     "wait_sensor": {
         "label": "Ждать датчик",
-        "params": ["device", "ms"],
+        "params": ["device", "mode", "ms"],
         "group": "Датчики",
     },
     "pause": {"label": "Пауза", "params": ["ms"], "group": "Служебные"},
@@ -2114,17 +2114,21 @@ def _scenario_step(step: dict) -> str:
         raise ScenarioBreak()
     if cmd == "wait_sensor":
         dev = "actuator" if str(step.get("device")) == "actuator" else "conveyor"
+        wait_off = str(step.get("mode")) == "off"
         timeout_ms = int(_num(step.get("ms"), 0))
         deadline = time.monotonic() + (timeout_ms / 1000.0 if timeout_ms > 0 else 0.0)
         while True:
             if _scenario_stop.is_set():
                 raise HTTPException(409, "сценарий остановлен")
-            if _edge_sensor_state(dev):
+            state = _edge_sensor_state(dev)
+            if wait_off:
+                if state is False:
+                    return f"датчик ({dev}) освободился"
+            elif state:
                 return f"датчик ({dev}) сработал"
             if timeout_ms > 0 and time.monotonic() > deadline:
-                raise HTTPException(
-                    408, f"датчик ({dev}) не сработал за {timeout_ms} мс"
-                )
+                what = "не освободился" if wait_off else "не сработал"
+                raise HTTPException(408, f"датчик ({dev}) {what} за {timeout_ms} мс")
             time.sleep(0.1)
     if cmd == "pause":
         ms = max(0, int(_num(step.get("ms"), 0)))
