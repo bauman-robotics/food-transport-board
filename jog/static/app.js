@@ -1512,14 +1512,7 @@ function bind() {
   });
 }
 
-function fitScreen() {
-  const app = document.getElementById("app");
-  if (!app) return;
-  const scale = Math.min(window.innerWidth / 1680, window.innerHeight / 1050);
-  app.style.zoom = String(Math.max(scale, 0.2));
-}
-
-window.addEventListener("resize", fitScreen);
+/* раскладка адаптивная (см. style.css) — масштабирование через zoom не нужно */
 
 const _restartAt = Number(sessionStorage.getItem("stackRestartAt") || "0");
 if (_restartAt && Date.now() - _restartAt < 120000) {
@@ -1530,7 +1523,6 @@ if (_restartAt && Date.now() - _restartAt < 120000) {
 bind();
 syncChips();
 loadActuators();
-fitScreen();
 loadMoveSettings();
 refresh();
 setInterval(refresh, 600);
