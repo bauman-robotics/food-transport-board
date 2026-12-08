@@ -61,7 +61,8 @@ Klipper и Moonraker на Windows не запускаются — они ост�
 ## 7 — диагностика USB/serial
 
 ```bash
-./scripts/7_usb_diag.sh
+./scripts/7_usb_diag.sh          # только читает
+./scripts/7_usb_diag.sh --fix    # + остановить brltty/ModemManager (нужен sudo)
 ```
 
 Когда klippy пишет `Unable to open serial port: [Errno 5]`:

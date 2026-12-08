@@ -5,11 +5,17 @@
 #
 # Проверяет устройство из config/printer.cfg, кто его держит, группы, dmesg,
 # мешающие службы (brltty/ModemManager) и пробует открыть порт напрямую.
-# Ничего не меняет — только читает.
+# Без аргументов ничего не меняет — только читает.
+#
+#   ./scripts/7_usb_diag.sh --fix    # дополнительно остановить brltty/ModemManager
+#                                    # (нужен sudo; они перехватывают CDC-ACM)
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+
+FIX=0
+[ "${1:-}" = "--fix" ] && FIX=1
 
 SERIAL="$(sed -n 's/^serial: *//p' config/printer.cfg 2>/dev/null | head -1)"
 
@@ -29,7 +35,12 @@ fi
 
 echo
 echo "=== 2. Что вообще есть в /dev ==="
-ls -l /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | sed 's/^/  /' || echo "  нет ни /dev/ttyACM*, ни /dev/ttyUSB*"
+found_dev=$(ls -l /dev/ttyACM* /dev/ttyUSB* 2>/dev/null || true)
+if [ -n "$found_dev" ]; then
+  echo "$found_dev" | sed 's/^/  /'
+else
+  echo "  нет ни /dev/ttyACM*, ни /dev/ttyUSB*"
+fi
 if [ -d /dev/serial/by-id ]; then
   echo "  /dev/serial/by-id:"
   ls -l /dev/serial/by-id | sed 's/^/    /'
@@ -76,6 +87,18 @@ for svc in brltty ModemManager; do
   fi
 done
 
+if [ "$FIX" = "1" ]; then
+  echo
+  echo "=== Мешающие службы: останавливаю (--fix) ==="
+  for svc in brltty ModemManager; do
+    if systemctl is-active --quiet "$svc" 2>/dev/null; then
+      sudo systemctl stop "$svc" 2>/dev/null && echo "  остановлена $svc"
+      sudo systemctl disable "$svc" 2>/dev/null && echo "  отключена в автозапуске $svc"
+    fi
+  done
+  echo "  теперь переподключи USB-кабель платы и запусти скрипт снова"
+fi
+
 echo
 echo "=== 7. Последние события USB в dmesg ==="
 if dmesg >/dev/null 2>&1; then
@@ -95,13 +118,25 @@ except Exception as exc:  # noqa: BLE001
     print("  pyserial не установлен:", exc)
     raise SystemExit(0)
 path = sys.argv[1]
+import os
+errs = []
 for label, open_kw in (("обычное открытие", {}), ("exclusive", {"exclusive": True})):
+    exists_before = os.path.exists(path)
     try:
         port = serial.Serial(path, 115200, timeout=1, **open_kw)
         port.close()
         print(f"  ok  {label}: порт открылся и закрылся")
     except Exception as exc:  # noqa: BLE001
+        errs.append((label, exc))
         print(f"  ошибка ({label}): {exc}")
+        if exists_before and not os.path.exists(path):
+            print("  !!! устройство ИСЧЕЗЛО при попытке открытия — это USB-сбой")
+            print("      (кабель/питание/порт) либо порт перехватывает ModemManager")
+if errs and any("Errno 5" in str(e) for _, e in errs):
+    print()
+    print("  ВЕРДИКТ: Errno 5 при живом /dev/ttyACM* — плата отваливается по USB.")
+    print("  Проверь по порядку: ModemManager/brltty, кабель без hub, 24 В на плату,")
+    print("  затем: sudo dmesg -w  и переподключить разъём (ищи error -71/reset).")
 PY
 else
   echo "  пропущено (нет устройства или .venv)"
