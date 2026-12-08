@@ -332,6 +332,26 @@
   <div id="tab-set" hidden>
     <section class="card">
       <div class="cfg-head">
+        <span class="label">Сценарий по умолчанию</span>
+        <span class="cfg-path">config/scenarios/settings.yaml</span>
+      </div>
+      <div class="cfg-row">
+        <span class="label">При открытии вкладки</span>
+        <select id="scnDefault" class="sel sel-small" data-tip="Какой сценарий подставлять при входе на вкладку «Сценарий»">
+          <option value="1">Сценарий 1</option>
+          <option value="2">Сценарий 2</option>
+          <option value="3">Сценарий 3</option>
+          <option value="">не загружать (как есть)</option>
+        </select>
+      </div>
+      <div class="cfg-actions">
+        <button id="scnDefaultSave" class="btn green" data-tip="Записать в config/scenarios/settings.yaml">Сохранить</button>
+      </div>
+      <div id="scnDefaultMsg" class="log">—</div>
+    </section>
+
+    <section class="card">
+      <div class="cfg-head">
         <span class="label">Настройка</span>
         <span class="cfg-path">концевики</span>
       </div>

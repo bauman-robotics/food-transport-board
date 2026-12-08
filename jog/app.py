@@ -860,6 +860,10 @@ class ScenarioRequest(BaseModel):
     steps: list[ScenarioStep]
 
 
+class ScenarioDefaultRequest(BaseModel):
+    default: str = Field("", pattern="^[123]?$")
+
+
 class ScenarioSlotRequest(BaseModel):
     slot: str = Field("1", pattern="^[123]$")
     title: str | None = None
@@ -1731,6 +1735,25 @@ def apply_actuators() -> dict:
 SCENARIO_DIR = PROJECT / "config" / "scenarios"
 SCENARIO_YAML = SCENARIO_DIR / "current.yaml"      # рабочая копия для «Пуск»
 SCENARIOS_YAML = SCENARIO_DIR                       # папка со сценариями
+SCENARIO_SETTINGS = SCENARIO_DIR / "settings.yaml"  # какой сценарий открывать
+
+
+def _load_scenario_default() -> str:
+    """Сценарий по умолчанию: какой открывать при входе на вкладку."""
+    try:
+        raw = yaml.safe_load(SCENARIO_SETTINGS.read_text()) or {}
+    except (OSError, yaml.YAMLError):
+        raw = {}
+    value = str((raw or {}).get("default", "1")).strip()
+    return value if value in SCENARIO_SLOTS else ""
+
+
+def _save_scenario_default(slot: str) -> None:
+    SCENARIO_DIR.mkdir(parents=True, exist_ok=True)
+    SCENARIO_SETTINGS.write_text(
+        yaml.safe_dump({"default": slot}, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
 
 # Три готовых сценария: их можно загрузить, поправить и сохранить обратно.
 SCENARIO_SLOTS = ("1", "2", "3")
@@ -2065,6 +2088,8 @@ def get_scenario() -> dict:
         },
         "library_path": str(SCENARIO_DIR),
         "slots": list(SCENARIO_SLOTS),
+        "default": _load_scenario_default(),
+        "settings_path": str(SCENARIO_SETTINGS),
     }
 
 
@@ -2078,6 +2103,15 @@ def put_scenario(req: ScenarioRequest) -> dict:
         steps.append(item)
     _save_scenario(steps)
     return {"result": "ok", "steps": steps, "path": str(SCENARIO_YAML)}
+
+
+@app.post("/api/scenario/settings")
+def scenario_settings(req: ScenarioDefaultRequest) -> dict:
+    slot = req.default
+    if slot and slot not in SCENARIO_SLOTS:
+        raise HTTPException(400, f"слот должен быть одним из {list(SCENARIO_SLOTS)}")
+    _save_scenario_default(slot)
+    return {"result": "ok", "default": slot or "", "path": str(SCENARIO_SETTINGS)}
 
 
 @app.post("/api/scenario/load")

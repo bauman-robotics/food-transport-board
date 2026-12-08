@@ -749,7 +749,10 @@ async function setHold(enabled) {
 
 /* ----------------------------------------------------------- сценарий */
 
-const scenarioState = { steps: [], commands: {}, loaded: false, library: {} };
+const scenarioState = {
+  steps: [], commands: {}, loaded: false, library: {},
+  defaultSlot: "", appliedDefault: false,
+};
 
 function scnDecimals(cmd) {
   return ["pause", "speed_x", "speed_y"].includes(cmd) ? 0 : 1;
@@ -963,10 +966,18 @@ async function loadScenario() {
     scenarioState.commands = d.commands || {};
     scenarioState.steps = d.steps || [];
     scenarioState.library = d.library || {};
+    scenarioState.defaultSlot = d.default || "";
     scenarioState.loaded = true;
     if ($("scnLibPath") && d.library_path) $("scnLibPath").textContent = d.library_path;
     renderScenarioSlots();
     renderScenario();
+    if ($("scnDefault")) $("scnDefault").value = scenarioState.defaultSlot || "";
+    if (!scenarioState.appliedDefault && scenarioState.defaultSlot) {
+      scenarioState.appliedDefault = true;
+      await loadScenarioSlot(scenarioState.defaultSlot, true);
+      return;
+    }
+    scenarioState.appliedDefault = true;
     setMsg("scnMsg", "Загружено шагов: " + scenarioState.steps.length, true);
   } catch (e) {
     setMsg("scnMsg", "Ошибка загрузки: " + e.message, false);
@@ -987,6 +998,26 @@ function renderScenarioSlots() {
   if (scenarioState.library[current]) sel.value = current;
 }
 
+async function saveScenarioDefault() {
+  try {
+    const value = $("scnDefault").value;
+    const d = await api("/api/scenario/settings", {
+      method: "POST",
+      body: JSON.stringify({ default: value }),
+    });
+    scenarioState.defaultSlot = d.default;
+    setMsg(
+      "scnDefaultMsg",
+      d.default
+        ? `ОК, сохранено: при открытии вкладки грузится «Сценарий ${d.default}».`
+        : "ОК, сохранено: вкладка открывается с текущим списком.",
+      true,
+    );
+  } catch (e) {
+    setMsg("scnDefaultMsg", "Ошибка: " + e.message, false);
+  }
+}
+
 async function copyScenarioPath() {
   const path = ($("scnLibPath") && $("scnLibPath").textContent) || "config/scenarios";
   try {
@@ -997,14 +1028,15 @@ async function copyScenarioPath() {
   }
 }
 
-async function loadScenarioSlot() {
-  const slot = $("scnSlot").value;
+async function loadScenarioSlot(slotArg, quiet = false) {
+  const slot = slotArg || $("scnSlot").value;
   try {
     const d = await api("/api/scenario/load", {
       method: "POST",
       body: JSON.stringify({ slot }),
     });
     scenarioState.steps = d.steps || [];
+    if ($("scnSlot")) $("scnSlot").value = slot;
     renderScenario();
     setMsg("scnMsg", `Загружен сценарий ${slot}: ${d.title}, шагов ${scenarioState.steps.length}`, true);
   } catch (e) {
@@ -1407,6 +1439,9 @@ function bind() {
   $("loadMove").addEventListener("click", loadMoveSettings);
   $("holdOn").addEventListener("click", () => setHold(true));
   $("holdOff").addEventListener("click", () => setHold(false));
+  if ($("scnDefaultSave")) {
+    $("scnDefaultSave").addEventListener("click", saveScenarioDefault);
+  }
   if ($("scnAdd")) {
     $("scnAdd").addEventListener("click", scenarioAdd);
     $("scnSave").addEventListener("click", saveScenario);
