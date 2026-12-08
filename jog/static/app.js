@@ -670,7 +670,6 @@ async function moveAxis(axis) {
       body: JSON.stringify({ axis, distance: delta, speed: state.speed }),
     });
     log(`ok · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
-    sliderTouched[axis] = false;
   } catch (e) {
     log(e.message, true);
   } finally {
@@ -709,8 +708,6 @@ async function moveXY() {
       body: JSON.stringify({ dx, dy, speed: state.speed }),
     });
     log(`ok · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
-    sliderTouched.x = false;
-    sliderTouched.y = false;
   } catch (e) {
     log(e.message, true);
   } finally {
