@@ -5,6 +5,22 @@
 
 ---
 
+## 2025-12-08 — `scripts/8_usb_power.sh`: автоприостановка USB
+
+- После `--fix` (ModemManager/brltty выключены) на второй машине ошибка
+  сохранилась: `/dev/ttyACM0` есть, права `root:dialout`, порт свободен, но
+  открытие → `[Errno 5]`, повторное → `[Errno 2]` (устройство исчезает).
+  Это поведение USB-автоприостановки или просадки питания, а не софта.
+- **`scripts/8_usb_power.sh`**: показывает `power/control`,
+  `power/autosuspend_delay_ms`, `power/runtime_status` для платы
+  `1d50:614e` и общий `usbcore.autosuspend`; с `--apply` ставит
+  `/etc/udev/rules.d/99-klipper-usb.rules` (запрет приостановки) и сразу
+  выставляет `control=on`. Дальше — флаг ядра `usbcore.autosuspend=-1`,
+  кабель/порт/питание, `sudo dmesg -w`.
+- В `AGENTS.md` грабли №10 дополнены шагом про питание USB.
+
+---
+
 ## 2025-12-08 — диагностика `Errno 5`: устройство есть, но открыть нельзя
 
 - Разбор реального случая (вторая машина): `/dev/ttyACM0` на месте

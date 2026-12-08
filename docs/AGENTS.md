@@ -27,7 +27,7 @@ food-transport-board/    ← корень проекта (git), remote: bauman-r
   jog/        пульт наладки, FastAPI :8081  ← основная работа
   supervisor/ аренда serial, :8096 (в стеке Klipper не участвует)
   config/     printer.cfg, endstops.yaml, actuators.yaml (+ .cfg генерируются)
-  scripts/    0…7 + run.sh  (6_setup_env — окружение, 7_usb_diag — порт/плата)
+  scripts/    0…8 + run.sh  (6 — окружение, 7 — порт/плата, 8 — питание USB)
   docs/       State, Changelog, AGENTS, Список_компонентов, Kicad, скриншоты
   klipper/        клон Klipper v0.14.0   (в git не хранится)
   moonraker/      клон Moonraker v0.11.0 (в git не хранится)
@@ -179,10 +179,13 @@ X, Y, захват, конвейер» (39 шагов), выбран по умо
     1. `./scripts/7_usb_diag.sh` — вердикт и все проверки;
     2. `./scripts/7_usb_diag.sh --fix` — гасит `brltty`/`ModemManager` (они
        перехватывают CDC-ACM), затем переподключить кабель;
-    3. кабель без hub, другой порт USB, 24 В на плату (Monster8 при питании
+    3. **`./scripts/8_usb_power.sh --apply`** — автоприостановка USB
+       (udev-правило для `1d50:614e`); если не помогло, флаг ядра
+       `usbcore.autosuspend=-1` в GRUB;
+    4. кабель без hub, другой порт USB, 24 В на плату (Monster8 при питании
        только от USB может «моргать»);
-    4. `sudo dmesg -w` + переподключение: `error -71`/`reset` = кабель/питание;
-    5. если раньше оставались хвосты klippy (`5_board_status.sh` показывает
+    5. `sudo dmesg -w` + переподключение: `error -71`/`reset` = кабель/питание;
+    6. если раньше оставались хвосты klippy (`5_board_status.sh` показывает
        «2 копии»), добить: `4_kill_board.sh`.
 11. **«Захват»** — терминология: в схеме блок E0 подписан «Linear (Захват)», а в
    доках «датчик захвата» — это Z+. Уточнить у заказчика.
