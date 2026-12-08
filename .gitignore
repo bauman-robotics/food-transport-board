@@ -57,6 +57,3 @@ config/*.migrated
 
 # бэкапы сценариев
 config/scenarios/*.bak
-
-# рабочие сценарии пользователя (создаются пультом)
-config/scenarios/
