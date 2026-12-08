@@ -152,6 +152,7 @@ function render(s) {
   $("convForward").disabled = !ready || state.busy;
   $("convBack").disabled = !ready || state.busy;
   $("convStop").disabled = !ready || state.busy;
+  $("convEdge").disabled = !ready || state.busy;
   $("actEnOn").disabled = !ready || state.busy;
   $("actEnOff").disabled = !ready || state.busy;
   $("convEnOn").disabled = !ready || state.busy;
@@ -167,6 +168,17 @@ function render(s) {
   $("homeY").disabled = !ready || state.busy;
   $("homeXY").disabled = !ready || state.busy;
   $("stop").disabled = s.state === "offline";
+
+  const edge = s.edge || {};
+  if ($("convEdge")) {
+    const on = !!edge.enabled;
+    $("convEdge").classList.toggle("green", on);
+    $("convEdge").textContent = on ? "До датчика: вкл" : "До датчика";
+    const lamp = $("convEdgeLamp");
+    const seen = !!edge.sensor;
+    lamp.textContent = seen ? "датчик: сработал" : "датчик: свободен";
+    lamp.className = "badge " + (seen ? "" : "ready");
+  }
 
   const drv = (s.drivers) || {};
   const vnhLinear = drv.linear === "vnh3asp30";
@@ -379,6 +391,28 @@ function renderDriverHints() {
   if (vnh(linear)) note.push("линейный — VNH3ASP30: EN-кнопки не работают");
   if (vnh(conveyor)) note.push("конвейер — VNH3ASP30: EN-кнопки не работают");
   if (note.length) setMsg("drvMsg", note.join("; ") + ".", false);
+}
+
+async function conveyorEdge() {
+  if (state.busy) return;
+  if (!state.last || state.last.state !== "ready") {
+    log("Klipper не готов: " + (state.last ? state.last.state : "нет данных"), true);
+    return;
+  }
+  const enabled = !(state.last.edge && state.last.edge.enabled);
+  setBusy(true);
+  try {
+    const r = await api("/api/conveyor/edge", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+    log(`Конвейер: режим «до датчика» ${r.enabled ? "включён" : "выключен"}`);
+  } catch (e) {
+    log(e.message, true);
+  } finally {
+    setBusy(false);
+    await refresh();
+  }
 }
 
 async function setEn(device, enabled) {
@@ -868,6 +902,7 @@ function bind() {
   });
   $("actEnOn").addEventListener("click", () => setEn("actuator", true));
   $("actEnOff").addEventListener("click", () => setEn("actuator", false));
+  $("convEdge").addEventListener("click", conveyorEdge);
   $("convEnOn").addEventListener("click", () => setEn("conveyor", true));
   $("convEnOff").addEventListener("click", () => setEn("conveyor", false));
   $("drvSave").addEventListener("click", saveActuators);

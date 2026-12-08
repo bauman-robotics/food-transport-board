@@ -185,6 +185,77 @@ def _endstop_poller() -> None:
 @app.on_event("startup")
 def _start_endstop_poller() -> None:
     threading.Thread(target=_endstop_poller, daemon=True).start()
+    threading.Thread(target=_edge_watch, daemon=True).start()
+
+
+# --- режим «движение до датчика» -------------------------------------------
+_edge = {"enabled": False, "blocked": False, "sensor": False}
+
+
+def _conveyor_scripts(speed: float, run: bool) -> list[str]:
+    """Скрипты пуска/стопа конвейера под текущий драйвер."""
+    prefix = "conveyor"
+    driver = _load_actuators()["conveyor"]
+    if driver == "vnh3asp30":
+        if run:
+            return [
+                f"SET_PIN PIN={prefix}_dir VALUE=1",
+                f"SET_PIN PIN={prefix}_inb VALUE=0",
+                f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+            ]
+        return [
+            f"SET_PIN PIN={prefix}_dir VALUE=0",
+            f"SET_PIN PIN={prefix}_inb VALUE=0",
+            f"SET_PIN PIN={prefix}_pwm VALUE=0",
+        ]
+    if run:
+        return [
+            f"SET_PIN PIN={prefix}_en VALUE=1",
+            f"SET_PIN PIN={prefix}_dir VALUE=0",
+            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f}",
+        ]
+    return [
+        f"SET_PIN PIN={prefix}_dir VALUE=1",
+        f"SET_PIN PIN={prefix}_pwm VALUE=1",
+        f"SET_PIN PIN={prefix}_en VALUE=0",
+    ]
+
+
+def _edge_watch() -> None:
+    """Опрос датчика ленты в режиме «до датчика».
+
+    Стоп по срабатыванию делает сам klippy (press_gcode -> BELT_STOP), здесь —
+    только индикация и автоматический пуск, когда датчик отпущен.
+    """
+    while True:
+        if not _edge["enabled"]:
+            time.sleep(0.2)
+            continue
+        try:
+            st = moon(
+                "/printer/objects/query?gcode_macro%20z_minus=state", timeout=3.0
+            )["result"]["status"]
+            sensor = bool(st.get("gcode_macro z_minus", {}).get("state"))
+        except (HTTPException, KeyError, TypeError):
+            time.sleep(0.3)
+            continue
+        _edge["sensor"] = sensor
+        if sensor and not _edge["blocked"]:
+            _edge["blocked"] = True
+            for script in _conveyor_scripts(0.0, run=False):
+                try:
+                    send_gcode(script, 3.0)
+                except HTTPException:
+                    pass
+        elif not sensor and _edge["blocked"]:
+            _edge["blocked"] = False
+            speed = _load_speeds()["conveyor"] / 100.0
+            for script in _conveyor_scripts(speed, run=True):
+                try:
+                    send_gcode(script, 3.0)
+                except HTTPException:
+                    pass
+        time.sleep(0.25)
 
 
 def _query_endstop_states() -> dict[str, str]:
@@ -582,6 +653,10 @@ class JogSettingsRequest(BaseModel):
     move_y: float
 
 
+class EdgeModeRequest(BaseModel):
+    enabled: bool
+
+
 class ActuatorRequest(BaseModel):
     device: str = Field("actuator", pattern="^(actuator|conveyor)$")
     action: str = Field("stop", pattern="^(forward|back|stop)$")
@@ -702,6 +777,11 @@ def status() -> dict:
             "endstop_list": entries,
             "limits": _axis_limits(),
             "drivers": _load_actuators(),
+            "edge": {
+                "enabled": _edge["enabled"],
+                "blocked": _edge["blocked"],
+                "sensor": _edge["sensor"],
+            },
         }
     except HTTPException as exc:
         return {
@@ -715,6 +795,11 @@ def status() -> dict:
             "endstop_list": [],
             "limits": {},
             "drivers": _load_actuators(),
+            "edge": {
+                "enabled": _edge["enabled"],
+                "blocked": _edge["blocked"],
+                "sensor": _edge["sensor"],
+            },
         }
 
 
@@ -987,6 +1072,10 @@ def actuator(req: ActuatorRequest) -> dict:
     for script in scripts:
         send_gcode(script, 5.0)
 
+    if is_stop and req.device == "conveyor":
+        _edge["enabled"] = False
+        _edge["blocked"] = False
+
     if is_stop and driver != "vnh3asp30":
         # после торможения снимаем EN: мост полностью выключается
         time.sleep(0.3)
@@ -1000,6 +1089,25 @@ def actuator(req: ActuatorRequest) -> dict:
         "driver": driver,
         "action": req.action,
         "speed": 0.0 if is_stop else speed,
+        "scripts": scripts,
+    }
+
+
+@app.post("/api/conveyor/edge")
+def conveyor_edge(req: EdgeModeRequest) -> dict:
+    info = moon("/printer/info")["result"]
+    if info.get("state") != "ready":
+        raise HTTPException(409, info.get("state_message") or f"Klipper: {info.get('state')}")
+    _edge["enabled"] = bool(req.enabled)
+    _edge["blocked"] = False
+    speed = _load_speeds()["conveyor"] / 100.0
+    scripts = _conveyor_scripts(speed, run=True) if req.enabled else _conveyor_scripts(0.0, run=False)
+    for script in scripts:
+        send_gcode(script, 5.0)
+    return {
+        "result": "ok",
+        "enabled": _edge["enabled"],
+        "speed": speed if req.enabled else 0.0,
         "scripts": scripts,
     }
 

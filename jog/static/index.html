@@ -171,6 +171,10 @@
       <button id="convEnOn" class="btn green" data-tip="SET_PIN conveyor_en=1">EN вкл</button>
       <button id="convEnOff" class="btn" data-tip="SET_PIN conveyor_en=0">EN выкл</button>
     </div>
+    <div class="act-row">
+      <button id="convEdge" class="btn" data-tip="Движение до датчика: стоп по срабатыванию, пуск после отпускания">До датчика</button>
+      <span id="convEdgeLamp" class="badge">датчик: —</span>
+    </div>
     <div class="row">
       <span class="label">Скорость</span>
       <input id="convSpeed" type="range" min="0" max="100" step="1" value="60" title="Скважность ШИМ, %">
