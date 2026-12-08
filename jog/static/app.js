@@ -1173,7 +1173,7 @@ function showTab(name) {
   $("tab-set").hidden = name !== "set";
   $("tab-scenario").hidden = name !== "scenario";
   if (name === "cfg" && !state.cfgLoaded) loadConfig();
-  if (name === "scenario" && !scenarioState.loaded) loadScenario();
+  if ((name === "scenario" || name === "set") && !scenarioState.loaded) loadScenario();
   if (name !== "set") stopEsLive();
 }
 
@@ -1536,5 +1536,6 @@ bind();
 syncChips();
 loadActuators();
 loadMoveSettings();
+loadScenario();   /* список сценариев нужен и в «Настройке» (по умолчанию) */
 refresh();
 setInterval(refresh, 600);
