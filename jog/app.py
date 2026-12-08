@@ -1910,6 +1910,11 @@ SCENARIO_CMDS: dict[str, dict] = {
     "actuator_stop": {"label": "Захват: стоп", "params": [], "group": "Приводы"},
     "conveyor_move": {"label": "Конвейер: вперёд/назад", "params": ["dir"], "group": "Приводы"},
     "conveyor_stop": {"label": "Конвейер: стоп", "params": [], "group": "Приводы"},
+    "nop": {
+        "label": "NOP — пропустить шаг (заглушка)",
+        "params": [],
+        "group": "Служебные",
+    },
     "break": {
         "label": "Завершить цикл",
         "params": [],
@@ -2049,6 +2054,8 @@ def _scenario_step(step: dict) -> str:
             raise HTTPException(400, "пустая G-code команда")
         send_gcode(script, 60.0)
         return "G-code: " + script.replace("\n", " ")[:60]
+    if cmd == "nop":
+        return "пропуск шага (NOP)"
     if cmd == "break":
         raise ScenarioBreak()
     if cmd == "wait_sensor":
@@ -2080,10 +2087,12 @@ def _scenario_worker(steps: list[dict]) -> None:
     """Выполнить сценарий. Шаг «цикл» задаёт число повторов всего сценария
     (0 — бесконечно)."""
     global _scenario
-    rounds = None
+    rounds = 1          # без шага «цикл» — один проход
+    has_cycle = False
     body = []
     for step in steps:
         if step["cmd"] == "cycle":
+            has_cycle = True
             count = int(_num(step.get("value"), 0))
             rounds = None if count <= 0 else count
         else:
