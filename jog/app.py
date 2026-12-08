@@ -227,6 +227,26 @@ def _other_pults() -> list[int]:
 POLL_ENABLED = True
 
 
+def _build_info() -> dict:
+    """Какая версия кода запущена — чтобы не гадать, подхватился ли рестарт."""
+    try:
+        rev = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(Path(__file__).resolve().parent.parent),
+            capture_output=True, text=True, timeout=3,
+        ).stdout.strip()
+    except Exception:  # noqa: BLE001
+        rev = ""
+    try:
+        mtime = int(Path(__file__).stat().st_mtime)
+    except OSError:
+        mtime = 0
+    return {"rev": rev or "?", "app_mtime": mtime}
+
+
+BUILD = _build_info()
+
+
 @app.on_event("startup")
 def _start_endstop_poller() -> None:
     """Фоновые опросы Moonraker — только у единственного пульта.
@@ -951,6 +971,7 @@ def status() -> dict:
                 "resume": _load_edge_resume(),
             },
             "drive": dict(_drive),
+            "build": BUILD,
         }
     except HTTPException as exc:
         return {
@@ -970,6 +991,7 @@ def status() -> dict:
                 "sensor": _edge["sensor"],
             },
             "drive": dict(_drive),
+            "build": BUILD,
         }
 
 
