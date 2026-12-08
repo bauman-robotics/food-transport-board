@@ -1520,3 +1520,30 @@ body {
   .scenario-params .num { width: 74px; }
   .scenario-params .sel { max-width: 150px; }
 }
+
+
+/* лог выполнения сценария */
+.scn-log {
+  margin-top: 6px;
+  max-height: 132px;
+  overflow-y: auto;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.scn-log:empty { display: none; }
+
+
+/* подсветка текущего и упавшего шага */
+.scenario-row.active {
+  border-color: var(--green);
+  box-shadow: 0 0 0 1px var(--green) inset;
+}
+
+.scenario-row.failed {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red) inset;
+}
+
+.scenario-row.failed .scenario-num { color: #e08a8a; }

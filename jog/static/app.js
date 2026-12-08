@@ -13,6 +13,7 @@ const state = {
   cfgLoaded: false,
   lastLog: "",
   esTimer: null,
+  scnTimer: null,
   speedTouched: false,
   esBusy: false,
   restarting: false,
@@ -1135,6 +1136,46 @@ function renderScenario() {
   }
 }
 
+function renderScenarioLog(lines) {
+  const box = $("scnLog");
+  if (!box) return;
+  const text = (lines || []).slice(-60).join("\n");
+  if (box.textContent === text) return;
+  box.textContent = text;
+  box.scrollTop = box.scrollHeight;
+}
+
+function markScenarioStep(status) {
+  const rows = document.querySelectorAll(".scenario-row");
+  const idx = Number(status && status.index) || 0;
+  const state = status && status.state;
+  rows.forEach((row, i) => {
+    row.classList.toggle("active", state === "running" && i + 1 === idx);
+    row.classList.toggle("failed", state === "error" && i + 1 === idx);
+  });
+}
+
+async function pollScenario() {
+  try {
+    const d = await api("/api/scenario");
+    renderScenarioLog(d.log || []);
+    markScenarioStep(d.status);
+  } catch (e) {
+    /* тихо: опрос не должен мешать */
+  }
+}
+
+function startScenarioPoll() {
+  stopScenarioPoll();
+  pollScenario();
+  state.scnTimer = setInterval(pollScenario, 1500);
+}
+
+function stopScenarioPoll() {
+  if (state.scnTimer) clearInterval(state.scnTimer);
+  state.scnTimer = null;
+}
+
 async function loadScenario() {
   try {
     const d = await api("/api/scenario");
@@ -1157,6 +1198,7 @@ async function loadScenario() {
     }
     scenarioState.appliedDefault = true;
     setMsg("scnMsg", "Загружено шагов: " + scenarioState.steps.length, true);
+    renderScenarioLog(d.log || []);
   } catch (e) {
     setMsg("scnMsg", "Ошибка загрузки: " + e.message, false);
   }
@@ -1228,6 +1270,21 @@ async function saveScenarioDefault() {
     );
   } catch (e) {
     setMsg("scnDefaultMsg", "Ошибка: " + e.message, false);
+  }
+}
+
+async function copyScenarioLog() {
+  try {
+    const d = await api("/api/scenario");
+    const lines = d.log || [];
+    if (!lines.length) {
+      setMsg("scnMsg", "Лог сценария пуст", false);
+      return;
+    }
+    await navigator.clipboard.writeText(lines.join("\n"));
+    setMsg("scnMsg", `Скопировано строк лога: ${lines.length}`, true);
+  } catch (e) {
+    setMsg("scnMsg", "Не удалось скопировать: " + e.message, false);
   }
 }
 
@@ -1680,6 +1737,7 @@ function bind() {
     $("scnStop").addEventListener("click", stopScenario);
     $("scnLoad").addEventListener("click", loadScenarioSlot);
     if ($("scnCopyPath")) $("scnCopyPath").addEventListener("click", copyScenarioPath);
+    if ($("scnCopyLog")) $("scnCopyLog").addEventListener("click", copyScenarioLog);
   }
   $("enable").addEventListener("click", enableMotion);
   $("homeX").addEventListener("click", () => homeAxis("x"));

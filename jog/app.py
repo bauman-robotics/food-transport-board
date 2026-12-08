@@ -1975,6 +1975,13 @@ class ScenarioBreak(Exception):
 
 
 _scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
+_scenario_log: list[str] = []
+
+
+def _scn_log(line: str) -> None:
+    stamp = time.strftime("%H:%M:%S")
+    _scenario_log.append(f"{stamp}  {line}")
+    del _scenario_log[:-300]
 _scenario_stop = threading.Event()
 _scenario_speed = {"x": None, "y": None, "conveyor": None, "actuator": None}
 
@@ -2054,6 +2061,27 @@ def _num(value, default: float = 0.0) -> float:
         return default
 
 
+def _axis_limit(axis: str) -> float:
+    """Верхний предел оси из endstops.yaml (без обращения к Klipper)."""
+    try:
+        data = _load_yaml()
+    except HTTPException:
+        return 1e9
+    key = f"{axis}_max"
+    try:
+        return float(data.get(key, 1e9))
+    except (TypeError, ValueError):
+        return 1e9
+
+
+def _check_target(axis: str, value: float) -> None:
+    limit = _axis_limit(axis)
+    if value < 0 or value > limit:
+        raise HTTPException(
+            400, f"{axis.upper()} {value:g} мм вне пределов 0…{limit:g}"
+        )
+
+
 def _scenario_step(step: dict) -> str:
     """Выполнить один шаг сценария, вернуть описание для лога."""
     cmd = step["cmd"]
@@ -2072,12 +2100,15 @@ def _scenario_step(step: dict) -> str:
     if cmd in ("move_x", "move_y"):
         key = "x" if cmd == "move_x" else "y"
         target = _num(step.get("value"))
+        _check_target(key, target)
         pos = current_position()
         idx = AXIS_INDEX[key]
         jog(JogRequest(axis=key, distance=target - pos[idx], speed=_scenario_axis_speed(key)))
         return f"{key.upper()} → {target:g} мм"
     if cmd == "move_xy":
         tx, ty = _num(step.get("value")), _num(step.get("value2"))
+        _check_target("x", tx)
+        _check_target("y", ty)
         pos = current_position()
         move_xy(MoveXYRequest(dx=tx - pos[0], dy=ty - pos[1], speed=_scenario_axis_speed("x")))
         return f"XY → {tx:g}, {ty:g} мм"
@@ -2159,6 +2190,7 @@ def _scenario_worker(steps: list[dict]) -> None:
         state="running", index=0, total=len(body), message="", error="",
         round=0, rounds=rounds or 0,
     )
+    _scn_log(f"пуск: шагов {len(body)}, кругов {'∞' if rounds is None else rounds}")
     try:
         if not body:
             _scenario.update(state="idle", message="в сценарии только «цикл» — нечего выполнять")
@@ -2174,15 +2206,19 @@ def _scenario_worker(steps: list[dict]) -> None:
                 desc = _scenario_step(step)
                 suffix = "∞" if rounds is None else str(rounds)
                 _scenario["message"] = f"круг {round_no}/{suffix}, шаг {i}/{len(body)}: {desc}"
+                _scn_log(f"круг {round_no}/{suffix}  шаг {i}/{len(body)}  {desc}")
             if _scenario_stop.is_set():
                 break
             if rounds is not None and round_no >= rounds:
                 break
         if _scenario_stop.is_set():
             _scenario.update(state="idle", message="остановлен")
+            _scn_log("остановлено пользователем")
         else:
             _scenario.update(state="idle", message=f"сценарий выполнен: кругов {round_no}")
+            _scn_log(f"готово: кругов {round_no}")
     except ScenarioBreak:
+        _scn_log("завершено командой «Завершить цикл»")
         _scenario.update(
             state="idle",
             message=f"завершено командой «Завершить цикл» (круг {_scenario.get('round', 1)})",
@@ -2190,10 +2226,18 @@ def _scenario_worker(steps: list[dict]) -> None:
     except HTTPException as exc:
         if _scenario_stop.is_set():
             _scenario.update(state="idle", message="остановлен")
+            _scn_log("остановлено пользователем")
         else:
-            _scenario.update(state="error", error=str(exc.detail), message=str(exc.detail))
+            step_no = _scenario.get("index", 0)
+            total_no = _scenario.get("total", 0)
+            text = f"шаг {step_no}/{total_no}: {exc.detail}"
+            _scenario.update(state="error", error=str(exc.detail), message=text)
+            _scn_log(f"ОШИБКА {text}")
     except Exception as exc:  # noqa: BLE001
-        _scenario.update(state="error", error=str(exc), message=str(exc))
+        step_no = _scenario.get("index", 0)
+        text = f"шаг {step_no}/{_scenario.get('total', 0)}: {exc}"
+        _scenario.update(state="error", error=str(exc), message=text)
+        _scn_log(f"ОШИБКА {text}")
     finally:
         _scenario_stop.clear()
 
@@ -2214,6 +2258,7 @@ def get_scenario() -> dict:
         },
         "library_path": str(SCENARIO_DIR),
         "slots": list(SCENARIO_SLOTS),
+        "log": _scenario_log[-300:],
         "default": _load_scenario_default(),
         "settings_path": str(SCENARIO_SETTINGS),
         "open_default": _open_default_scenario(),
