@@ -58,6 +58,8 @@ Klipper и Moonraker на Windows не запускаются — они ост�
 пульт ходит к ним по `JOG_MOON_URL`. Кнопка «Перезапуск стека» на Windows вернёт
 ошибку (это shell-скрипты стенда).
 
+Разбор проблемы целиком: [../docs/USB_serial.md](../docs/USB_serial.md).
+
 ## 7 — диагностика USB/serial
 
 ```bash

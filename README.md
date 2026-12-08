@@ -36,6 +36,7 @@ tests/          pytest
 | [docs/ЦИКЛ.md](docs/ЦИКЛ.md) | **основной цикл**: шаги, датчики, проверки, параметры, ошибки |
 | [docs/State.md](docs/State.md) | актуальное состояние стенда: пины, лимиты, что проверено |
 | [docs/Changelog.md](docs/Changelog.md) | журнал доработок |
+| [docs/USB_serial.md](docs/USB_serial.md) | плата не открывается (`Errno 5`): диагностика и скрипты 7/8/9 |
 | [scripts/README.md](scripts/README.md) | скрипты и памятка по перезапускам |
 | [supervisor/README.md](supervisor/README.md) | супервизор порта (8096): аренда serial, API, тесты |
 
