@@ -104,6 +104,10 @@ class Timings(BaseModel):
 
     belt_timeout: float = Field(30.0, gt=0.0, description="Ожидание коробки у края")
     sensor_settle: float = Field(0.15, ge=0.0, description="Пауза после срабатывания датчика")
+    sensor_verify: float = Field(
+        0.05, ge=0.0, le=2.0,
+        description="Проверка после первого срабатывания (антидребезг по факту реакции)",
+    )
     actuator_timeout: float = Field(10.0, gt=0.0)
     move_timeout: float = Field(60.0, gt=0.0)
     sensor_poll: float = Field(0.02, gt=0.0)

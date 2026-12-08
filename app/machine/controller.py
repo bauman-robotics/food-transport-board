@@ -381,9 +381,17 @@ class Machine:
             if sensors.estop:
                 raise MachineError("E-STOP")
             if sensors.s1:
-                await asyncio.sleep(p.timings.sensor_settle)
+                # Реакция сразу по первому срабатыванию: лента стоп.
+                # Антидребезг — ПОСЛЕ действия: если это был блик/шум,
+                # лента снова включится, и потерь нет.
+                await self.backend.belt(False)
+                self.belt_on = False
+                await asyncio.sleep(p.timings.sensor_verify)
                 if self.backend.sensors().s1:
                     break
+                self._log("warn", "Датчик мигнул — ложное срабатывание, лента снова пущена")
+                await self.backend.belt(True)
+                self.belt_on = True
             if time.monotonic() - started > p.timings.belt_timeout:
                 await self.backend.belt(False)
                 self.belt_on = False

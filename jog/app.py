@@ -463,6 +463,23 @@ def _gen_actuators_cfg(cfg: dict) -> str:
                 "value: 0",
                 "",
             ]
+    # макрос быстрого стопа ленты — вызывается из gcode_button датчика
+    conveyor_driver = cfg.get("conveyor", "bts7960")
+    if conveyor_driver == "vnh3asp30":
+        belt_stop = [
+            "SET_PIN PIN=conveyor_dir VALUE=0",
+            "SET_PIN PIN=conveyor_inb VALUE=0",
+            "SET_PIN PIN=conveyor_pwm VALUE=0",
+        ]
+    else:
+        belt_stop = [
+            "SET_PIN PIN=conveyor_dir VALUE=1",
+            "SET_PIN PIN=conveyor_pwm VALUE=1",
+            "SET_PIN PIN=conveyor_en VALUE=0",
+        ]
+    out += ["[gcode_macro BELT_STOP]", "description: Мгновенный стоп конвейера"]
+    out += ["gcode:"] + [f"  {line}" for line in belt_stop] + [""]
+
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -494,17 +511,30 @@ def _gen_endstops_cfg(data: dict) -> str:
         if not isinstance(entry, dict) or not entry.get("button"):
             continue
         name = str(entry["button"])
-        out += [
-            f"[gcode_macro {name}]",
-            "variable_state: 0",
-            "gcode:",
-            "",
-            f"[gcode_button {name}]",
-            f"pin: {_pin_expr(entry)}",
-            f"press_gcode: SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=1",
-            f"release_gcode: SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=0",
-            "",
+        press = str(entry.get("press_gcode") or "").strip()
+        release = str(entry.get("release_gcode") or "").strip()
+        press_lines = press.splitlines() or [
+            f"SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=1"
         ]
+        release_lines = release.splitlines() or [
+            f"SET_GCODE_VARIABLE MACRO={name} VARIABLE=state VALUE=0"
+        ]
+        out += [f"[gcode_macro {name}]", "variable_state: 0", "gcode:", ""]
+        out += [f"[gcode_button {name}]", f"pin: {_pin_expr(entry)}"]
+        if entry.get("debounce_delay") is not None:
+            out.append(f"debounce_delay: {entry['debounce_delay']}")
+        if len(press_lines) == 1:
+            out.append(f"press_gcode: {press_lines[0]}")
+        else:
+            out.append("press_gcode:")
+            out += [f"  {ln}" for ln in press_lines]
+        if len(release_lines) == 1:
+            out.append(f"release_gcode: {release_lines[0]}")
+        else:
+            out.append("release_gcode:")
+            out += [f"  {ln}" for ln in release_lines]
+        out.append("")
+        continue
     return "\n".join(out)
 
 

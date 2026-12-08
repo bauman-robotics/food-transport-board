@@ -50,6 +50,14 @@ z_minus:
   active_high: false
   pullup: false
   button: z_minus
+  # Реакция по событию, не по опросу: лента стоп сразу, как только датчик
+  # увидел коробку. Выполняется klippy по USB-событию (единицы мс).
+  press_gcode: |
+    SET_GCODE_VARIABLE MACRO=z_minus VARIABLE=state VALUE=1
+    BELT_STOP
+  # Ленту разрешает уже HMI после захвата коробки.
+  release_gcode: |
+    SET_GCODE_VARIABLE MACRO=z_minus VARIABLE=state VALUE=0
 
 z_plus:
   label: "Z+"
