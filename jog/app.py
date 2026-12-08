@@ -2482,6 +2482,25 @@ def restart_stack() -> dict:
             "перезапуск стека — только на Linux-стенде: на Windows пульт "
             "подключается к Moonraker на стенде по JOG_MOON_URL",
         )
+    # Предпроверка: без платы 2_pult_start.sh упадёт, а стек уже остановлен
+    # (был случай: рестарт погасил всё и не поднял обратно).
+    try:
+        serial = ""
+        for raw in PRINTER_CFG.read_text(errors="replace").splitlines():
+            stripped = raw.split("#", 1)[0].strip()
+            if stripped.startswith("serial:"):
+                serial = stripped.partition(":")[2].strip()
+                break
+        if serial and not Path(serial).exists():
+            raise HTTPException(
+                409,
+                f"плата не видна: {serial} — стек НЕ остановлен. "
+                "Проверь USB/питание Monster8 (ls /dev/serial/by-id).",
+            )
+    except HTTPException:
+        raise
+    except OSError:
+        pass
     script = (
         "sleep 0.5; "
         f"{PROJECT}/scripts/3_pult_stop.sh; "

@@ -5,6 +5,20 @@
 
 ---
 
+## 2025-12-08 — «Перезапуск стека» больше не гасит стенд, если платы нет
+
+- Случай: `POST /api/restart_stack` остановил klippy/Moonraker/пульт, а
+  `2_pult_start.sh` упал на проверке serial (`/dev/serial/by-id/...` отсутствовал)
+  — стенд остался лежать.
+- Теперь `/api/restart_stack` **сначала проверяет**, что устройство из
+  `serial:` в `printer.cfg` существует, и при отсутствии возвращает **409** с
+  текстом «плата не видна: … — стек НЕ остановлен», ничего не трогая.
+- Причина пропажи устройства — USB/питание Monster8 (в логах ранее уже было
+  `Lost communication with MCU`), лечение: переподключить плату, проверить
+  `ls /dev/serial/by-id/`, затем `./scripts/2_pult_start.sh`.
+
+---
+
 ## 2025-12-08 — пульт на Windows: `setup_windows.ps1` / `start_pult_windows.ps1`
 
 - Klipper и Moonraker на Windows не работают (им нужен Linux и плата), поэтому
