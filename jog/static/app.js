@@ -2,7 +2,10 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   step: Number(localStorage.getItem("jog.step") || 5),
-  speed: Number(localStorage.getItem("jog.speed") || 5),
+  speedX: Number(localStorage.getItem("jog.speedX") || 20),
+  speedY: Number(localStorage.getItem("jog.speedY") || 10),
+  speedXTouched: false,
+  speedYTouched: false,
   busy: false,
   restartPending: false,
   warnedShutdown: false,
@@ -59,12 +62,22 @@ function setEs(id, label, st, onState) {
   el.classList.toggle("on", st === onState);
 }
 
+function syncSpeeds() {
+  const hint = $("jogHint");
+  if (hint) {
+    hint.textContent = `шаг ${state.step} мм · X ${state.speedX} мм/с · Y ${state.speedY} мм/с`;
+  }
+}
+
 function syncChips() {
   document.querySelectorAll("#steps .chip").forEach((c) =>
     c.classList.toggle("active", Number(c.dataset.step) === state.step));
-  $("speed").value = state.speed;
-  $("speedVal").textContent = state.speed;
-  $("jogHint").textContent = `шаг ${state.step} мм · ${state.speed} мм/с`;
+  if (!state.speedXTouched) $("speedX").value = state.speedX;
+  if (!state.speedYTouched) $("speedY").value = state.speedY;
+  $("speedXVal").textContent = state.speedX;
+  $("speedYVal").textContent = state.speedY;
+  $("jogHint").textContent =
+    `шаг ${state.step} мм · X ${state.speedX} мм/с · Y ${state.speedY} мм/с`;
   $("stepXMinus").textContent = `X −${state.step}`;
   $("stepXPlus").textContent = `X +${state.step}`;
   $("stepYMinus").textContent = `Y −${state.step}`;
@@ -268,11 +281,12 @@ async function jog(axis, sign, btn = null) {
   setBusy(true);
   if (btn) btn.classList.add("green");
   const distance = sign * state.step;
-  log(`G1 ${axis.toUpperCase()}${distance > 0 ? "+" : ""}${distance} @ ${state.speed} мм/с …`);
+  const speed = axis === "x" ? state.speedX : state.speedY;
+  log(`G1 ${axis.toUpperCase()}${distance > 0 ? "+" : ""}${distance} @ ${speed} мм/с …`);
   try {
     const r = await api("/api/jog", {
       method: "POST",
-      body: JSON.stringify({ axis, distance, speed: state.speed }),
+      body: JSON.stringify({ axis, distance, speed }),
     });
     log(`ok · ${r.script} · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
   } catch (e) {
@@ -336,6 +350,17 @@ async function loadMoveSettings() {
     $("setMoveY").value = r.move_y ?? 0;
     if ($("setSpeedX")) $("setSpeedX").value = r.speed_x ?? 20;
     if ($("setSpeedY")) $("setSpeedY").value = r.speed_y ?? 10;
+    if (!state.speedXTouched && Number.isFinite(Number(r.speed_x))) {
+      state.speedX = Number(r.speed_x);
+      $("speedX").value = state.speedX;
+      $("speedXVal").textContent = state.speedX;
+    }
+    if (!state.speedYTouched && Number.isFinite(Number(r.speed_y))) {
+      state.speedY = Number(r.speed_y);
+      $("speedY").value = state.speedY;
+      $("speedYVal").textContent = state.speedY;
+    }
+    syncSpeeds();
     // стартовые значения из config/jog.yaml сразу подставляются в поля движения
     // на главной; «трогаем» их, чтобы первый render не затёр их позицией
     [["x", r.move_x], ["y", r.move_y]].forEach(([axis, value]) => {
@@ -720,11 +745,12 @@ async function moveAxis(axis) {
   setBusy(true);
   const btn = axis === "x" ? $("moveX") : $("moveY");
   if (btn) btn.classList.add("green");
-  log(`G1 ${axis.toUpperCase()}${fmt(target)} @ ${state.speed} мм/с …`);
+  const speedAxis = axis === "x" ? state.speedX : state.speedY;
+  log(`G1 ${axis.toUpperCase()}${fmt(target)} @ ${speedAxis} мм/с …`);
   try {
     const r = await api("/api/jog", {
       method: "POST",
-      body: JSON.stringify({ axis, distance: delta, speed: state.speed }),
+      body: JSON.stringify({ axis, distance: delta, speed: speedAxis }),
     });
     log(`ok · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
   } catch (e) {
@@ -758,11 +784,12 @@ async function moveXY() {
   setBusy(true);
   const xyBtn = $("moveXY");
   if (xyBtn) xyBtn.classList.add("green");
-  log(`G1 X${fmt(tx)} Y${fmt(ty)} @ ${state.speed} мм/с …`);
+  const speedXY = Math.min(state.speedX, state.speedY);
+  log(`G1 X${fmt(tx)} Y${fmt(ty)} @ ${speedXY} мм/с …`);
   try {
     const r = await api("/api/move_xy", {
       method: "POST",
-      body: JSON.stringify({ dx, dy, speed: state.speed }),
+      body: JSON.stringify({ dx, dy, speed: speedXY }),
     });
     log(`ok · X=${fmt(r.position.x)} Y=${fmt(r.position.y)}`);
   } catch (e) {
@@ -1559,11 +1586,21 @@ function bind() {
       syncChips();
     }));
 
-  $("speed").addEventListener("input", (e) => {
-    state.speed = Number(e.target.value);
-    localStorage.setItem("jog.speed", state.speed);
-    syncChips();
+  $("speedX").addEventListener("input", (e) => {
+    state.speedX = Number(e.target.value);
+    state.speedXTouched = true;
+    localStorage.setItem("jog.speedX", state.speedX);
+    $("speedXVal").textContent = state.speedX;
+    syncSpeeds();
   });
+  $("speedY").addEventListener("input", (e) => {
+    state.speedY = Number(e.target.value);
+    state.speedYTouched = true;
+    localStorage.setItem("jog.speedY", state.speedY);
+    $("speedYVal").textContent = state.speedY;
+    syncSpeeds();
+  });
+  syncChips();
 
   ["x", "y"].forEach((axis) => {
     const sl = sliderEl(axis);
