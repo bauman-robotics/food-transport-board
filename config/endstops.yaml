@@ -67,4 +67,4 @@ z_plus:
   pin: PB12
   active_high: false
   pullup: false
-  stepper: stepper_z
+  button: z_plus

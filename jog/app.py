@@ -302,7 +302,7 @@ def _run_move(deltas, speed_mms: float) -> dict:
 #   конвейер — z_minus (у края ленты), линейный — z_plus (в захвате)
 EDGE_SENSORS = {"conveyor": "z_minus", "actuator": "z_plus"}
 # Где читать состояние: z_plus — это концевик stepper_z (PB12), не gcode_button
-EDGE_SENSOR_STEPPER = {"actuator": "stepper_z"}
+EDGE_SENSOR_STEPPER: dict[str, str] = {}   # Z+ теперь gcode_button z_plus
 
 
 def _edge_sensor_state(device: str) -> bool | None:
@@ -944,19 +944,23 @@ def status() -> dict:
         return cached["data"]
     try:
         info = moon("/printer/info")["result"]
-        query = moon(
+        data = _load_yaml()
+        button_names = [
+            str(e["button"]) for e in data.values()
+            if isinstance(e, dict) and e.get("button")
+        ]
+        query_url = (
             "/printer/objects/query?toolhead=position,homed_axes"
             "&motion_report=live_velocity"
             "&stepper_enable=steppers"
-            "&gcode_macro%20x_plus=state"
-            "&gcode_macro%20y_plus=state"
-            "&gcode_macro%20z_minus=state"
-        )["result"]["status"]
+            + "".join(f"&gcode_macro%20{n}=state" for n in button_names)
+        )
+        query = moon(query_url)["result"]["status"]
         pos = query["toolhead"]["position"]
         steppers = query.get("stepper_enable", {}).get("steppers", {})
         hold = any(steppers.values()) if steppers else True
         button_states = {}
-        for name in ("x_plus", "y_plus", "z_minus"):
+        for name in button_names:
             value = query.get(f"gcode_macro {name}", {}).get("state")
             button_states[name] = "—" if value is None else ("нажат" if value else "отпущен")
         entries = _entries_from(_query_endstop_states(), button_states)

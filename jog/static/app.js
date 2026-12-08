@@ -1127,4 +1127,4 @@ loadActuators();
 fitScreen();
 loadMoveSettings();
 refresh();
-setInterval(refresh, 800);
+setInterval(refresh, 600);
