@@ -67,8 +67,10 @@
 
 ## Софт-лимиты и координаты
 
-- X: `position_min 0`, `position_max 68`;
-- Y: `position_min 0`, `position_max 19`;
+- X: `position_min 0`, `position_max 100`, `rotation_distance 58.8235`
+  (после калибровки единиц из «Настройки»);
+- Y: `position_min 0`, `position_max 180`, `rotation_distance 378.947`
+  (после калибровки; вертикаль — длинный ход);
 - Z: `position_min 0`, `position_max 600`, `position_endstop 600` (home вверху);
 - X− home = 0, Y− home = 0; `homed` после `G28` — `x`, `y` или `xy`.
 
