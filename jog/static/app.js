@@ -82,7 +82,8 @@ function setBusy(b) {
   // стоп и прерывание доступны всегда (кроме offline)
   const offline = state.last ? state.last.state === "offline" : false;
   $("stop").disabled = offline;
-  $("stopMove").disabled = offline;
+  // прерывать можно только пока движение идёт
+  $("stopMove").disabled = offline || !b;
 }
 
 function render(s) {
@@ -148,6 +149,7 @@ function render(s) {
   $("moveX").disabled = !ready || state.busy || !hold;
   $("moveY").disabled = !ready || state.busy || !hold;
   $("moveXY").disabled = !ready || state.busy || !hold;
+  $("stopMove").disabled = !state.busy;
   $("actForward").disabled = !ready || state.busy;
   $("actBack").disabled = !ready || state.busy;
   $("actStop").disabled = !ready || state.busy;
