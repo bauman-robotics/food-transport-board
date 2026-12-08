@@ -794,3 +794,26 @@ html { overflow: hidden; }
   color: #8a8784;
   font-size: 13px;
 }
+
+
+/* --- единый размер кнопок на всех панелях --- */
+.btn {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+/* компактные больше не нужны: все кнопки одного роста */
+.act-row .btn,
+.log-bar .btn,
+#actEnOn, #actEnOff, #convEnOn, #convEnOff,
+#logClear, #logCopy {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}

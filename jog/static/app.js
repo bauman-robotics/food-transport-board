@@ -527,6 +527,8 @@ async function moveXY() {
     return;
   }
   setBusy(true);
+  const xyBtn = $("moveXY");
+  if (xyBtn) xyBtn.classList.add("green");
   log(`G1 X+${dx} Y+${dy} @ ${state.speed} мм/с …`);
   try {
     const r = await api("/api/move_xy", {
@@ -539,6 +541,16 @@ async function moveXY() {
   } finally {
     setBusy(false);
     await refresh();
+  }
+}
+
+async function withFlash(id, fn) {
+  const el = $(id);
+  if (el) el.classList.add("green");
+  try {
+    return await fn();
+  } finally {
+    if (el) el.classList.remove("green");
   }
 }
 
@@ -559,6 +571,8 @@ async function moveAxis(axis) {
     return;
   }
   setBusy(true);
+  const btn = axis === "x" ? $("moveX") : $("moveY");
+  if (btn) btn.classList.add("green");
   log(`G1 ${axis.toUpperCase()}${value > 0 ? "+" : ""}${value} @ ${state.speed} мм/с …`);
   try {
     const r = await api("/api/jog", {
@@ -569,6 +583,7 @@ async function moveAxis(axis) {
   } catch (e) {
     log(e.message, true);
   } finally {
+    if (btn) btn.classList.remove("green");
     setBusy(false);
     await refresh();
   }

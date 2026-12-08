@@ -13,4 +13,4 @@ linear: bts7960
 conveyor: vnh3asp30
 speed_linear: 15
 speed_conveyor: 15
-edge_resume: auto
+edge_resume: manual
