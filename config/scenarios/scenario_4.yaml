@@ -5,6 +5,10 @@ steps:
   value: 20
 - cmd: speed_y
   value: 10
+- cmd: speed_conveyor
+  value: 15
+- cmd: speed_actuator
+  value: 15
 - cmd: resume_conveyor
   mode: manual
 - cmd: edge_conveyor

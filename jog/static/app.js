@@ -220,11 +220,20 @@ function render(s) {
   }
 
   const scn = s.scenario || {};
-  if ($("scnMsg") && scn.state === "running") {
-    setMsg("scnMsg", scn.message || "выполняется…", true);
-  } else if ($("scnMsg") && scn.state === "error") {
-    setMsg("scnMsg", "Ошибка сценария: " + (scn.error || scn.message), false);
+  const scnRunning = scn.state === "running";
+  if ($("scnRun")) $("scnRun").disabled = scnRunning || state.busy;
+  if ($("scnStop")) $("scnStop").disabled = !scnRunning;
+  if ($("scnMsg")) {
+    if (scnRunning) {
+      setMsg("scnMsg", scn.message || "выполняется…", true);
+    } else if (scn.state === "error") {
+      setMsg("scnMsg", "Ошибка сценария: " + (scn.error || scn.message), false);
+    } else if (scenarioState.wasRunning) {
+      // только что завершился/остановлен — показываем итог
+      setMsg("scnMsg", scn.message || "сценарий завершён", true);
+    }
   }
+  scenarioState.wasRunning = scnRunning;
 
   if (state.restartPending) {
     state.restartPending = false;
@@ -772,7 +781,8 @@ function scnDecimals(cmd) {
 
 function applyStepDefaults(step) {
   const cmd = step.cmd;
-  if (cmd.startsWith("speed_") && step.value == null) step.value = 10;
+  if ((cmd === "speed_x" || cmd === "speed_y") && step.value == null) step.value = 10;
+  if ((cmd === "speed_conveyor" || cmd === "speed_actuator") && step.value == null) step.value = 15;
   if (cmd.startsWith("move_") && step.value == null) step.value = 0;
   if (cmd === "move_xy") {
     if (step.value == null) step.value = Number(state.last?.position?.x ?? 0);
@@ -886,10 +896,11 @@ function renderScenarioRow(row, step, idx) {
 
   if (fields.includes("value")) {
     const isCycle = step.cmd === "cycle";
+    const isPercent = step.cmd === "speed_conveyor" || step.cmd === "speed_actuator";
     const input = numberInput(
       step.value,
       isCycle ? 1 : scnDecimals(step.cmd),
-      isCycle ? "раз, 0 — ∞" : "мм",
+      isCycle ? "раз, 0 — ∞" : isPercent ? "% (по умолчанию из настроек)" : "мм",
     );
     if (isCycle) input.min = "0";
     input.addEventListener("input", () => { step.value = Number(input.value); });
@@ -1175,6 +1186,7 @@ async function saveScenario() {
 async function runScenario() {
   try {
     const d = await api("/api/scenario/run", { method: "POST", body: "{}" });
+    scenarioState.wasRunning = true;
     setMsg("scnMsg", `Пуск: шагов ${d.total}`, true);
   } catch (e) {
     setMsg("scnMsg", "Ошибка: " + e.message, false);
@@ -1184,7 +1196,7 @@ async function runScenario() {
 async function stopScenario() {
   try {
     await api("/api/scenario/stop", { method: "POST", body: "{}" });
-    setMsg("scnMsg", "Остановка сценария…", true);
+    scenarioState.wasRunning = true;   /* итог покажет ближайший render */
   } catch (e) {
     setMsg("scnMsg", "Ошибка: " + e.message, false);
   }

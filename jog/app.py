@@ -1892,6 +1892,12 @@ SCENARIO_CMDS: dict[str, dict] = {
     "home_xy": {"label": "Домой X, Y", "params": [], "group": "Домой"},
     "speed_x": {"label": "Скорость по X", "params": ["value"], "group": "Скорости"},
     "speed_y": {"label": "Скорость по Y", "params": ["value"], "group": "Скорости"},
+    "speed_conveyor": {
+        "label": "Скорость конвейера, %", "params": ["value"], "group": "Скорости",
+    },
+    "speed_actuator": {
+        "label": "Скорость захвата, %", "params": ["value"], "group": "Скорости",
+    },
     "move_x": {"label": "Движение по X к координате", "params": ["value"], "group": "Движение по координатам"},
     "move_y": {"label": "Движение по Y к координате", "params": ["value"], "group": "Движение по координатам"},
     "move_xy": {"label": "Движение по XY к координате", "params": ["value", "value2"], "group": "Движение по координатам"},
@@ -1919,7 +1925,17 @@ SCENARIO_CMDS: dict[str, dict] = {
 
 _scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
 _scenario_stop = threading.Event()
-_scenario_speed = {"x": 10.0, "y": 5.0}
+_scenario_speed = {"x": 10.0, "y": 5.0, "conveyor": None, "actuator": None}
+
+
+def _scenario_drive_speed(device: str) -> float:
+    """Скорость привода: из сценария, иначе — дефолт из config/actuators.yaml."""
+    key = "conveyor" if device == "conveyor" else "actuator"
+    value = _scenario_speed.get(key)
+    if value is None:
+        speeds = _load_speeds()
+        value = speeds["conveyor"] if device == "conveyor" else speeds["linear"]
+    return max(0.0, min(1.0, float(value) / 100.0))
 
 
 def _load_scenario() -> list[dict]:
@@ -1979,6 +1995,10 @@ def _scenario_step(step: dict) -> str:
         key = "x" if cmd == "speed_x" else "y"
         _scenario_speed[key] = max(0.1, _num(step.get("value"), _scenario_speed[key]))
         return f"скорость {key.upper()} = {_scenario_speed[key]:g} мм/с"
+    if cmd in ("speed_conveyor", "speed_actuator"):
+        key = "conveyor" if cmd == "speed_conveyor" else "actuator"
+        _scenario_speed[key] = max(0.0, min(100.0, _num(step.get("value"), 15)))
+        return f"скорость {key} = {_scenario_speed[key]:g} %"
     if cmd in ("move_x", "move_y"):
         key = "x" if cmd == "move_x" else "y"
         target = _num(step.get("value"))
@@ -2005,7 +2025,7 @@ def _scenario_step(step: dict) -> str:
     if cmd in ("actuator_move", "conveyor_move"):
         dev = "actuator" if cmd == "actuator_move" else "conveyor"
         direction = "back" if str(step.get("dir")).lower() == "back" else "forward"
-        speed = _scenario_speed["x"] / 100.0 if dev == "conveyor" else 0.15
+        speed = _scenario_drive_speed(dev)
         actuator(ActuatorRequest(device=dev, action=direction, speed=speed))
         return f"{dev}: {direction}"
     if cmd in ("actuator_stop", "conveyor_stop"):
@@ -2201,8 +2221,15 @@ def run_scenario() -> dict:
 
 @app.post("/api/scenario/stop")
 def stop_scenario() -> dict:
+    """Остановить сценарий и заглушить приводы (лента/захват)."""
     _scenario_stop.set()
-    return {"result": "ok"}
+    errors = []
+    for dev in ("conveyor", "actuator"):
+        try:
+            actuator(ActuatorRequest(device=dev, action="stop", speed=0.0))
+        except HTTPException as exc:
+            errors.append(f"{dev}: {exc.detail}")
+    return {"result": "ok", "errors": errors}
 
 
 

@@ -26,6 +26,24 @@ steps:
   device: null
   ms: null
   text: null
+- cmd: speed_conveyor
+  value: 15
+  value2: null
+  dir: null
+  flag: null
+  mode: null
+  device: null
+  ms: null
+  text: null
+- cmd: speed_actuator
+  value: 15
+  value2: null
+  dir: null
+  flag: null
+  mode: null
+  device: null
+  ms: null
+  text: null
 - cmd: resume_conveyor
   value: null
   value2: null
