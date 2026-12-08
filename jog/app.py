@@ -1910,6 +1910,11 @@ SCENARIO_CMDS: dict[str, dict] = {
     "actuator_stop": {"label": "Захват: стоп", "params": [], "group": "Приводы"},
     "conveyor_move": {"label": "Конвейер: вперёд/назад", "params": ["dir"], "group": "Приводы"},
     "conveyor_stop": {"label": "Конвейер: стоп", "params": [], "group": "Приводы"},
+    "break": {
+        "label": "Завершить цикл",
+        "params": [],
+        "group": "Служебные",
+    },
     "wait_sensor": {
         "label": "Ждать датчик",
         "params": ["device", "ms"],
@@ -1923,6 +1928,10 @@ SCENARIO_CMDS: dict[str, dict] = {
     },
     "gcode": {"label": "G-code команда", "params": ["text"], "group": "Служебные"},
 }
+
+class ScenarioBreak(Exception):
+    """Выход из сценария по команде «Завершить цикл» (не ошибка)."""
+
 
 _scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
 _scenario_stop = threading.Event()
@@ -2040,6 +2049,8 @@ def _scenario_step(step: dict) -> str:
             raise HTTPException(400, "пустая G-code команда")
         send_gcode(script, 60.0)
         return "G-code: " + script.replace("\n", " ")[:60]
+    if cmd == "break":
+        raise ScenarioBreak()
     if cmd == "wait_sensor":
         dev = "actuator" if str(step.get("device")) == "actuator" else "conveyor"
         timeout_ms = int(_num(step.get("ms"), 0))
@@ -2104,6 +2115,11 @@ def _scenario_worker(steps: list[dict]) -> None:
             _scenario.update(state="idle", message="остановлен")
         else:
             _scenario.update(state="idle", message=f"сценарий выполнен: кругов {round_no}")
+    except ScenarioBreak:
+        _scenario.update(
+            state="idle",
+            message=f"завершено командой «Завершить цикл» (круг {_scenario.get('round', 1)})",
+        )
     except HTTPException as exc:
         if _scenario_stop.is_set():
             _scenario.update(state="idle", message="остановлен")
