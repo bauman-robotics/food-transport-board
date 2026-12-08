@@ -1833,6 +1833,21 @@ def _migrate_scenarios() -> None:
             pass
 
 
+def _open_default_scenario() -> bool:
+    """Открывать ли на старте сценарий «по умолчанию» вместо рабочей копии.
+
+    Если рабочую копию сохраняли позже, чем слот по умолчанию, показываем её —
+    иначе после перезагрузки страницы терялись бы свежие правки и комментарии.
+    """
+    default = _load_scenario_default()
+    if not default:
+        return False
+    try:
+        return _slot_file(default).stat().st_mtime >= SCENARIO_YAML.stat().st_mtime
+    except OSError:
+        return True
+
+
 def _load_scenarios() -> dict:
     """Сценарии лежат отдельными файлами в config/scenarios/."""
     SCENARIO_DIR.mkdir(parents=True, exist_ok=True)
@@ -2168,6 +2183,7 @@ def get_scenario() -> dict:
         "slots": list(SCENARIO_SLOTS),
         "default": _load_scenario_default(),
         "settings_path": str(SCENARIO_SETTINGS),
+        "open_default": _open_default_scenario(),
     }
 
 

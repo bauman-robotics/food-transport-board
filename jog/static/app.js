@@ -1054,13 +1054,14 @@ async function loadScenario() {
     scenarioState.library = d.library || {};
     scenarioState.slots = (d.slots || Object.keys(scenarioState.library)).map(String);
     scenarioState.defaultSlot = d.default || "";
+    scenarioState.openDefault = !!d.open_default;
     scenarioState.loaded = true;
     if ($("scnLibPath") && d.library_path) $("scnLibPath").textContent = d.library_path;
     renderScenarioSlots();
     renderScenario();
     renderScenarioTools();
     if ($("scnDefault")) $("scnDefault").value = scenarioState.defaultSlot || "";
-    if (!scenarioState.appliedDefault && scenarioState.defaultSlot) {
+    if (!scenarioState.appliedDefault && scenarioState.openDefault && scenarioState.defaultSlot) {
       scenarioState.appliedDefault = true;
       await loadScenarioSlot(scenarioState.defaultSlot, true);
       return;

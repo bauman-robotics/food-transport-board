@@ -2,13 +2,13 @@ steps:
 - cmd: home_xy
   note: в ноль по X и Y
 - cmd: speed_x
-  value: 20
+  value: 20.0
 - cmd: speed_y
-  value: 10
+  value: 10.0
 - cmd: speed_conveyor
-  value: 15
+  value: 15.0
 - cmd: speed_actuator
-  value: 15
+  value: 15.0
 - cmd: resume_conveyor
   mode: manual
 - cmd: edge_conveyor
@@ -18,13 +18,13 @@ steps:
   note: подаём коробку
 - cmd: wait_sensor
   device: conveyor
-  ms: 30000
+  ms: 30000.0
   note: ждём коробку у края
 - cmd: conveyor_stop
 - cmd: move_x
-  value: 20
+  value: 20.0
 - cmd: move_y
-  value: 5
+  value: 5.0
 - cmd: resume_actuator
   mode: manual
 - cmd: edge_actuator
@@ -33,35 +33,35 @@ steps:
   dir: forward
 - cmd: wait_sensor
   device: actuator
-  ms: 30000
+  ms: 30000.0
 - cmd: actuator_stop
 - cmd: move_y
-  value: 16
+  value: 16.0
   note: подъём — коробка повисает
 - cmd: pause
-  ms: 500
+  ms: 500.0
 - cmd: move_x
-  value: 55
-  note: перенос к столу
+  value: 55.0
+  note: комментарий к строке 20
 - cmd: move_y
-  value: 2
+  value: 2.0
   note: опускаем на стол
 - cmd: pause
-  ms: 500
+  ms: 500.0
 - cmd: actuator_move
   dir: back
 - cmd: pause
-  ms: 3000
+  ms: 3000.0
 - cmd: actuator_stop
 - cmd: move_x
-  value: 0
+  value: 0.0
 - cmd: move_y
-  value: 18
+  value: 18.0
 - cmd: move_y
-  value: 0
+  value: 0.0
 - cmd: edge_conveyor
   flag: 'off'
 - cmd: edge_actuator
   flag: 'off'
 - cmd: cycle
-  value: 1
+  value: 1.0
