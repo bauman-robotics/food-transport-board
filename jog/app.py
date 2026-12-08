@@ -346,17 +346,21 @@ def _conveyor_scripts(speed: float, run: bool, direction: int = 1,
             f"SET_PIN PIN={prefix}_pwm VALUE=0",
         ]
     if run:
+        duty = speed if direction > 0 else 1.0 - speed
         return [
             flag,
             f"SET_PIN PIN={prefix}_en VALUE=1",
             f"SET_PIN PIN={prefix}_dir VALUE={0 if direction > 0 else 1}",
-            f"SET_PIN PIN={prefix}_pwm VALUE={speed:.3f if direction > 0 else 1.0 - speed:.3f}",
+            f"SET_PIN PIN={prefix}_pwm VALUE={duty:.3f}",
         ]
+    # Стоп BTS7960: сначала гасим EN, затем brake-уровни и включаем EN, иначе
+    # при работающем ШИМ поднятый DIR даёт «пинок» назад (грабли №3).
     return [
         flag,
+        f"SET_PIN PIN={prefix}_en VALUE=0",
         f"SET_PIN PIN={prefix}_dir VALUE=1",
         f"SET_PIN PIN={prefix}_pwm VALUE=1",
-        f"SET_PIN PIN={prefix}_en VALUE=0",
+        f"SET_PIN PIN={prefix}_en VALUE=1",
     ]
 
 
@@ -1301,13 +1305,12 @@ def actuator(req: ActuatorRequest) -> dict:
             ]
 
     drive_dir = 0 if is_stop else (1 if req.action == "forward" else -1)
-    _drive[device] = drive_dir
+    _drive[req.device] = drive_dir
 
-    if req.device == "conveyor":
-        belt_dir = drive_dir
-        scripts.insert(
-            0, f"SET_GCODE_VARIABLE MACRO=BELT_DIR VARIABLE=dir VALUE={belt_dir}"
-        )
+    dir_macro = "BELT_DIR" if req.device == "conveyor" else "LINEAR_DIR"
+    scripts.insert(
+        0, f"SET_GCODE_VARIABLE MACRO={dir_macro} VARIABLE=dir VALUE={drive_dir}"
+    )
 
     for script in scripts:
         send_gcode(script, 5.0)
