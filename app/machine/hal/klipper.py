@@ -19,7 +19,7 @@ class KlipperMotion:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._client: httpx.AsyncClient | None = None
-        self._pos = {"y": 0.0, "z": 0.0}
+        self._pos = {"x": 0.0, "y": 0.0}
         self._velocity = 0.0
         self._homed_axes = ""
         self._poll_task: asyncio.Task | None = None
@@ -52,7 +52,7 @@ class KlipperMotion:
                 )
                 status = resp.json()["result"]["status"]
                 position = status["toolhead"]["position"]
-                self._pos = {"y": float(position[1]), "z": float(position[2])}
+                self._pos = {"x": float(position[0]), "y": float(position[1])}
                 self._velocity = abs(float(status["motion_report"]["live_velocity"]))
                 self._homed_axes = str(status["toolhead"].get("homed_axes", ""))
             except Exception:  # noqa: BLE001 - опрос не должен падать
@@ -83,16 +83,17 @@ class KlipperMotion:
             await asyncio.sleep(0.3)
         raise BackendError("Klipper не вышел в Ready")
 
-    async def home(self, axes: str = "yz") -> None:
-        if "z" in axes:
-            await self._gcode("G28 Z")
-            await self._wait_settle("z", None, 120.0)
+    async def home(self, axes: str = "xy") -> None:
         if "y" in axes:
+            # вертикаль — сначала вверх
             await self._gcode("G28 Y")
             await self._wait_settle("y", None, 120.0)
+        if "x" in axes:
+            await self._gcode("G28 X")
+            await self._wait_settle("x", None, 120.0)
 
     async def move(self, axis: str, target: float, speed: float) -> None:
-        letter = "Y" if axis == "y" else "Z"
+        letter = "X" if axis == "x" else "Y"
         await self._gcode(f"G90\nG1 {letter}{target:.3f} F{max(speed, 1.0) * 60.0:.0f}")
         await self._wait_settle(axis, target, self.timeout)
 
@@ -129,4 +130,4 @@ class KlipperMotion:
         return dict(self._pos)
 
     def homed(self) -> bool:
-        return "y" in self._homed_axes and "z" in self._homed_axes
+        return "x" in self._homed_axes and "y" in self._homed_axes

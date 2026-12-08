@@ -1,0 +1,32 @@
+geometry:
+  belt_z: 400.0
+  box_height: 120.0
+  box_base: 108.0
+  box_top: 132.0
+  fork_gap: 124.0
+  rod_diameter: 8.0
+points:
+  y_home: -10.0
+  y_pick: 0.0
+  y_drop: 300.0
+  z_safe: 560.0
+  z_insert: 425.0
+  z_lift: 500.0
+  z_place: 80.0
+  z_release: 10.0
+travel:
+  y_min: -20.0
+  y_max: 360.0
+  z_min: 0.0
+  z_max: 600.0
+speeds:
+  y: 150.0
+  z: 100.0
+  z_slow: 25.0
+  belt: 200.0
+timings:
+  belt_timeout: 30.0
+  sensor_settle: 0.15
+  actuator_timeout: 10.0
+  move_timeout: 60.0
+  sensor_poll: 0.02

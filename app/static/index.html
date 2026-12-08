@@ -34,13 +34,13 @@
     <section class="col">
       <div class="card scene-card">
         <div class="card-head">
-          <h2>Сцена <span class="muted">Y-Z</span></h2>
+          <h2>Сцена <span class="muted">X-Y</span></h2>
           <span id="scene-hint" class="muted"></span>
         </div>
         <svg id="scene" viewBox="0 0 440 580" role="img" aria-label="Положение вилки и коробки"></svg>
         <div class="readouts">
+          <div class="ro"><label>X</label><b id="pos-x">—</b><span>мм</span></div>
           <div class="ro"><label>Y</label><b id="pos-y">—</b><span>мм</span></div>
-          <div class="ro"><label>Z</label><b id="pos-z">—</b><span>мм</span></div>
           <div class="ro"><label>Линейник</label><b id="pos-act" class="small">—</b></div>
         </div>
         <div class="sensors">
@@ -71,14 +71,14 @@
         <div class="section-title">Ручное перемещение</div>
         <div class="jog">
           <div class="jog-axis">
+            <span class="jog-name">X</span>
+            <button class="btn mini" data-jog="x" data-dir="-1">−</button>
+            <button class="btn mini" data-jog="x" data-dir="1">+</button>
+          </div>
+          <div class="jog-axis">
             <span class="jog-name">Y</span>
             <button class="btn mini" data-jog="y" data-dir="-1">−</button>
             <button class="btn mini" data-jog="y" data-dir="1">+</button>
-          </div>
-          <div class="jog-axis">
-            <span class="jog-name">Z</span>
-            <button class="btn mini" data-jog="z" data-dir="-1">−</button>
-            <button class="btn mini" data-jog="z" data-dir="1">+</button>
           </div>
           <div class="jog-steps" id="jog-steps">
             <button class="chip active" data-step="1">1</button>

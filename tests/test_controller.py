@@ -44,8 +44,8 @@ async def test_home_parks_machine(rig) -> None:
     assert machine.state == MachineState.IDLE
     p = machine.store.get()
     pos = backend.position()
-    assert pos["y"] == pytest.approx(p.points.y_pick, abs=0.5)
-    assert pos["z"] == pytest.approx(p.points.z_safe, abs=0.5)
+    assert pos["x"] == pytest.approx(p.points.x_pick, abs=0.5)
+    assert pos["y"] == pytest.approx(p.points.y_safe, abs=0.5)
 
 
 @pytest.mark.asyncio
@@ -91,7 +91,7 @@ async def test_low_lift_raises_error(rig) -> None:
     machine, _ = rig
     p = machine.store.get()
     data = p.model_dump(mode="json")
-    data["points"]["z_lift"] = 470.0
+    data["points"]["y_lift"] = 470.0
     machine.store.save(Params.model_validate(data))
     await machine.home()
     await machine.start_cycle()
@@ -103,9 +103,9 @@ async def test_low_lift_raises_error(rig) -> None:
 async def test_teach_updates_point(rig) -> None:
     machine, _ = rig
     await machine.home()
-    await machine.move_to("z", 450.0, 50.0)
-    await machine.teach("z_insert")
-    assert machine.store.get().points.z_insert == pytest.approx(450.0, abs=0.1)
+    await machine.move_to("y", 450.0, 50.0)
+    await machine.teach("y_insert")
+    assert machine.store.get().points.y_insert == pytest.approx(450.0, abs=0.1)
 
 
 @pytest.mark.asyncio

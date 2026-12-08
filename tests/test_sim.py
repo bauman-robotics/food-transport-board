@@ -32,11 +32,11 @@ async def test_insert_lift_attaches_box(store: ParamsStore) -> None:
     try:
         backend.inject_box_at_edge()
         assert backend.sensors().s1 is True
-        await backend.move("z", 425.0, 100.0)
+        await backend.move("y", 425.0, 100.0)
         await backend.actuator("extend")
         assert backend.sensors().s2 is True
         assert backend.sensors().s1 is True
-        await backend.move("z", 500.0, 25.0)
+        await backend.move("y", 500.0, 25.0)
         assert backend.sensors().s1 is False
         assert backend.sensors().s2 is True
         box = backend.describe()["box"]
@@ -52,12 +52,12 @@ async def test_release_after_table(store: ParamsStore) -> None:
     await backend.connect()
     try:
         backend.inject_box_at_edge()
-        await backend.move("z", 425.0, 100.0)
+        await backend.move("y", 425.0, 100.0)
         await backend.actuator("extend")
-        await backend.move("z", 500.0, 25.0)
-        await backend.move("y", 300.0, 150.0)
-        await backend.move("z", 80.0, 100.0)
-        await backend.move("z", 10.0, 25.0)
+        await backend.move("y", 500.0, 25.0)
+        await backend.move("x", 300.0, 150.0)
+        await backend.move("y", 80.0, 100.0)
+        await backend.move("y", 10.0, 25.0)
         box = backend.describe()["box"]
         assert box["state"] == "table"
         await backend.actuator("retract")
@@ -74,9 +74,9 @@ async def test_low_lift_does_not_attach(store: ParamsStore) -> None:
     await backend.connect()
     try:
         backend.inject_box_at_edge()
-        await backend.move("z", 425.0, 100.0)
+        await backend.move("y", 425.0, 100.0)
         await backend.actuator("extend")
-        await backend.move("z", 470.0, 25.0)
+        await backend.move("y", 470.0, 25.0)
         assert backend.sensors().s1 is True
         assert backend.describe()["box"]["state"] == "belt"
     finally:

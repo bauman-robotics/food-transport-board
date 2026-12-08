@@ -23,10 +23,10 @@ def test_default_geometry_numbers() -> None:
     assert g.width_at(120) == pytest.approx(132.0)
 
 
-def test_z_ordering_is_enforced() -> None:
+def test_y_ordering_is_enforced() -> None:
     p = Params()
     data = p.model_dump(mode="json")
-    data["points"]["z_lift"] = data["points"]["z_insert"]
+    data["points"]["y_lift"] = data["points"]["y_insert"]
     with pytest.raises(ValidationError):
         Params.model_validate(data)
 
@@ -50,9 +50,9 @@ def test_gap_too_small_warns() -> None:
 def test_low_lift_warns() -> None:
     p = Params()
     data = p.model_dump(mode="json")
-    data["points"]["z_lift"] = 470.0
+    data["points"]["y_lift"] = 470.0
     p2 = Params.model_validate(data)
-    assert any("z_lift" in w for w in p2.warnings())
+    assert any("y_lift" in w for w in p2.warnings())
 
 
 def test_store_roundtrip(tmp_path) -> None:
@@ -63,7 +63,7 @@ def test_store_roundtrip(tmp_path) -> None:
     s.load()
     assert path.exists()
     p = s.get()
-    p.speeds.z = 42.0
+    p.speeds.y = 42.0
     s.save(p)
     s2 = ParamsStore(path)
-    assert s2.load().speeds.z == 42.0
+    assert s2.load().speeds.y == 42.0

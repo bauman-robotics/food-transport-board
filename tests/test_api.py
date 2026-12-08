@@ -38,15 +38,15 @@ def test_params_payload(client: TestClient) -> None:
 
 def test_params_update(client: TestClient) -> None:
     params = client.get("/api/params").json()["params"]
-    params["speeds"]["z"] = 77.0
+    params["speeds"]["y"] = 77.0
     r = client.put("/api/params", json=params)
     assert r.status_code == 200, r.text
-    assert r.json()["params"]["speeds"]["z"] == 77.0
+    assert r.json()["params"]["speeds"]["y"] == 77.0
 
 
 def test_params_update_rejects_bad_ordering(client: TestClient) -> None:
     params = client.get("/api/params").json()["params"]
-    params["points"]["z_lift"] = params["points"]["z_insert"]
+    params["points"]["y_lift"] = params["points"]["y_insert"]
     r = client.put("/api/params", json=params)
     assert r.status_code == 422
 
@@ -74,12 +74,12 @@ def test_home_and_cycle(client: TestClient) -> None:
 
 def test_manual_jog_and_teach(client: TestClient) -> None:
     client.post("/api/home")
-    r = client.post("/api/jog", json={"axis": "z", "delta": -120})
+    r = client.post("/api/jog", json={"axis": "y", "delta": -120})
     assert r.status_code == 200
-    pos = client.get("/api/state").json()["position"]["z"]
-    r = client.post("/api/teach", json={"point": "z_insert"})
+    pos = client.get("/api/state").json()["position"]["y"]
+    r = client.post("/api/teach", json={"point": "y_insert"})
     assert r.status_code == 200, r.text
-    assert r.json()["params"]["points"]["z_insert"] == pytest.approx(pos, abs=0.2)
+    assert r.json()["params"]["points"]["y_insert"] == pytest.approx(pos, abs=0.2)
 
 
 def test_estop_then_reset(client: TestClient) -> None:

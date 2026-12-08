@@ -2,7 +2,7 @@
 
 Моделирует вилку (Y, Z, выдвижение), ленту с коробками, захват по клину,
 выкладку на стол и датчики S1/S2. Достаточно точен, чтобы неправильные
-параметры (z_lift ниже высоты зависания и т.п.) приводили к ошибке цикла.
+параметры (y_lift ниже высоты зависания и т.п.) приводили к ошибке цикла.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ class SimBackend(Backend):
         self._boxes_total = boxes
         self._boxes_left = boxes
         self._placed = 0
-        self._pos = {"y": 0.0, "z": 0.0}
+        self._pos = {"x": 0.0, "y": 0.0}
         self._act = 0.0
         self._act_target = 0.0
         self._belt = False
@@ -53,7 +53,7 @@ class SimBackend(Backend):
 
     async def connect(self) -> None:
         p = self._p()
-        self._pos = {"y": p.points.y_home, "z": p.travel.z_max}
+        self._pos = {"x": p.points.x_home, "y": p.travel.y_max}
         self._act = 0.0
         self._act_target = 0.0
         self._closed = False
@@ -86,7 +86,7 @@ class SimBackend(Backend):
                 depth = (g.box_base + g.box_top) / 2.0
                 # box["x"] — передняя грань коробки (к краю ленты), занимает [x-depth, x]
                 overlap = min(box["x"], cross) - max(box["x"] - depth, tip)
-                s2 = overlap > 60.0 and abs(box["y"] - self._pos["y"]) <= 30.0
+                s2 = overlap > 60.0 and abs(box["y"] - self._pos["x"]) <= 30.0
         return Sensors(s1=s1, s2=s2, estop=self._estop)
 
     def position(self) -> dict[str, float]:
@@ -96,8 +96,8 @@ class SimBackend(Backend):
         tip, cross = self._x_span()
         return {
             "fork": {
+                "x": round(self._pos["x"], 2),
                 "y": round(self._pos["y"], 2),
-                "z": round(self._pos["z"], 2),
                 "actuator": round(self._act, 3),
                 "x_span": [round(tip, 1), round(cross, 1)],
             },
@@ -112,21 +112,21 @@ class SimBackend(Backend):
 
     # ------------------------------------------------------------------ motion
 
-    async def home(self, axes: str = "yz") -> None:
+    async def home(self, axes: str = "xy") -> None:
         p = self._p()
         if self._estop:
             raise BackendError("E-STOP")
-        if "z" in axes:
-            await self.move("z", p.travel.z_max, 50.0)
         if "y" in axes:
-            await self.move("y", p.points.y_home, 50.0)
+            await self.move("y", p.travel.y_max, 50.0)
+        if "x" in axes:
+            await self.move("x", p.points.x_home, 50.0)
 
     async def move(self, axis: str, target: float, speed: float) -> None:
-        if axis not in ("y", "z"):
+        if axis not in ("x", "y"):
             raise BackendError(f"неизвестная ось {axis}")
         p = self._p()
         travel = p.travel
-        lo, hi = (travel.y_min, travel.y_max) if axis == "y" else (travel.z_min, travel.z_max)
+        lo, hi = (travel.x_min, travel.x_max) if axis == "x" else (travel.y_min, travel.y_max)
         target = min(max(target, lo), hi)
         speed = max(0.5, float(speed))
         self._halt = False
@@ -213,7 +213,7 @@ class SimBackend(Backend):
         self._boxes_left -= 1
         self._box = {
             "x": -420.0,
-            "y": p.points.y_pick,
+            "y": p.points.x_pick,
             "z": p.geometry.belt_z,
             "state": "belt",
         }
@@ -226,17 +226,17 @@ class SimBackend(Backend):
             return
         if box["state"] == "belt":
             if (
-                abs(self._pos["y"] - box["y"]) <= 30.0
+                abs(self._pos["x"] - box["y"]) <= 30.0
                 and self._act >= 0.85
-                and self._pos["z"] >= g.belt_z + g.h_hang
+                and self._pos["y"] >= g.belt_z + g.h_hang
             ):
                 box["state"] = "held"
-                box["y"] = self._pos["y"]
-                box["z"] = self._pos["z"] - g.h_hang
+                box["y"] = self._pos["x"]
+                box["z"] = self._pos["y"] - g.h_hang
                 self._belt = False
         elif box["state"] == "held":
-            box["y"] = self._pos["y"]
-            box["z"] = self._pos["z"] - g.h_hang
+            box["y"] = self._pos["x"]
+            box["z"] = self._pos["y"] - g.h_hang
             if box["z"] <= 0.0:
                 box["z"] = 0.0
                 box["state"] = "table"
@@ -251,7 +251,7 @@ class SimBackend(Backend):
             self._boxes_left -= 1
             self._box = {
                 "x": 0.0,
-                "y": p.points.y_pick,
+                "y": p.points.x_pick,
                 "z": p.geometry.belt_z,
                 "state": "belt",
             }
@@ -270,4 +270,4 @@ class SimBackend(Backend):
         self._halt = False
         self._act = 0.0
         self._act_target = 0.0
-        self._pos = {"y": p.points.y_home, "z": p.travel.z_max}
+        self._pos = {"x": p.points.x_home, "y": p.travel.y_max}

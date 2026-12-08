@@ -57,14 +57,14 @@ class Points(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    y_home: float = Field(-10.0, description="Парковка по Y после хоуминга")
-    y_pick: float = Field(0.0, description="Y захвата (центр ленты)")
-    y_drop: float = Field(300.0, description="Y зоны выкладки на столе")
-    z_safe: float = Field(560.0, description="Безопасная высота переноса")
-    z_insert: float = Field(425.0, description="Высота штырей при вводе (лента + 25)")
-    z_lift: float = Field(500.0, description="Высота штырей после подъёма")
-    z_place: float = Field(80.0, description="Высота штырей, когда коробка встала на стол")
-    z_release: float = Field(10.0, description="Высота штырей для освобождения у стола")
+    x_home: float = Field(-10.0, description="Парковка по Y после хоуминга")
+    x_pick: float = Field(0.0, description="Y захвата (центр ленты)")
+    x_drop: float = Field(300.0, description="Y зоны выкладки на столе")
+    y_safe: float = Field(560.0, description="Безопасная высота переноса")
+    y_insert: float = Field(425.0, description="Высота штырей при вводе (лента + 25)")
+    y_lift: float = Field(500.0, description="Высота штырей после подъёма")
+    y_place: float = Field(80.0, description="Высота штырей, когда коробка встала на стол")
+    y_release: float = Field(10.0, description="Высота штырей для освобождения у стола")
 
 
 class Travel(BaseModel):
@@ -72,17 +72,17 @@ class Travel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    y_min: float = -20.0
-    y_max: float = 360.0
-    z_min: float = 0.0
-    z_max: float = 600.0
+    x_min: float = -20.0
+    x_max: float = 360.0
+    y_min: float = 0.0
+    y_max: float = 600.0
 
     @model_validator(mode="after")
     def _check(self) -> Travel:
+        if self.x_min >= self.x_max:
+            raise ValueError("x_min должен быть меньше x_max")
         if self.y_min >= self.y_max:
             raise ValueError("y_min должен быть меньше y_max")
-        if self.z_min >= self.z_max:
-            raise ValueError("z_min должен быть меньше z_max")
         return self
 
 
@@ -91,9 +91,9 @@ class Speeds(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    y: float = Field(150.0, gt=0.0)
-    z: float = Field(100.0, gt=0.0)
-    z_slow: float = Field(25.0, gt=0.0)
+    x: float = Field(150.0, gt=0.0)
+    y: float = Field(100.0, gt=0.0)
+    y_slow: float = Field(25.0, gt=0.0)
     belt: float = Field(200.0, gt=0.0, description="Скорость ленты для симулятора")
 
 
@@ -126,35 +126,35 @@ class Params(BaseModel):
         if g.fork_gap <= g.box_base:
             raise ValueError("просвет вилки должен быть больше основания коробки")
 
-        z_chain = [
-            ("z_min", tr.z_min),
-            ("z_release", p.z_release),
-            ("z_place", p.z_place),
-            ("z_insert", p.z_insert),
-            ("z_lift", p.z_lift),
-            ("z_safe", p.z_safe),
-            ("z_max", tr.z_max),
+        y_chain = [
+            ("y_min", tr.y_min),
+            ("y_release", p.y_release),
+            ("y_place", p.y_place),
+            ("y_insert", p.y_insert),
+            ("y_lift", p.y_lift),
+            ("y_safe", p.y_safe),
+            ("y_max", tr.y_max),
         ]
-        for (n1, v1), (n2, v2) in zip(z_chain, z_chain[1:]):
+        for (n1, v1), (n2, v2) in zip(y_chain, y_chain[1:]):
             if not v1 < v2:
-                raise ValueError(f"нарушен порядок по Z: {n1}={v1} должно быть меньше {n2}={v2}")
+                raise ValueError(f"нарушен порядок по Y: {n1}={v1} должно быть меньше {n2}={v2}")
 
-        for name, value in (("y_pick", p.y_pick), ("y_drop", p.y_drop)):
-            if not (tr.y_min <= value <= tr.y_max):
-                raise ValueError(f"{name}={value} вне пределов [{tr.y_min}, {tr.y_max}]")
-        if not (tr.y_min <= p.y_home <= tr.y_max):
-            raise ValueError(f"y_home={p.y_home} вне пределов оси Y")
-        if not s.z_slow <= s.z:
-            raise ValueError("z_slow должен быть не больше z")
-        if p.z_insert <= g.belt_z:
-            raise ValueError("z_insert должен быть выше ленты (belt_z)")
+        for name, value in (("x_pick", p.x_pick), ("x_drop", p.x_drop)):
+            if not (tr.x_min <= value <= tr.x_max):
+                raise ValueError(f"{name}={value} вне пределов [{tr.x_min}, {tr.x_max}]")
+        if not (tr.x_min <= p.x_home <= tr.x_max):
+            raise ValueError(f"x_home={p.x_home} вне пределов оси Y")
+        if not s.y_slow <= s.y:
+            raise ValueError("y_slow должен быть не больше z")
+        if p.y_insert <= g.belt_z:
+            raise ValueError("y_insert должен быть выше ленты (belt_z)")
         return self
 
     def derived(self) -> dict[str, Any]:
         """Расчётные величины: окно захвата, высота зависания, ЦМ."""
         g, p = self.geometry, self.points
         k = g.taper
-        insert_h = p.z_insert - g.belt_z
+        insert_h = p.y_insert - g.belt_z
         entry = g.width_at(insert_h + g.rod_diameter / 2.0) + 6.0
         stable = g.box_base + 2.0 * k * (g.z_cg + 3.0)
         gap_min = max(entry, stable)
@@ -195,19 +195,54 @@ class Params(BaseModel):
                 f"Просвет {g.fork_gap:.0f} мм больше верхней границы окна {d['gap_max']:.1f} мм: "
                 "коробка не зацепится."
             )
-        if p.z_lift < g.belt_z + g.h_hang + 5.0:
+        if p.y_lift < g.belt_z + g.h_hang + 5.0:
             out.append(
-                f"z_lift={p.z_lift:.0f} мм ниже высоты зависания {g.belt_z + g.h_hang:.0f} мм — "
+                f"y_lift={p.y_lift:.0f} мм ниже высоты зависания {g.belt_z + g.h_hang:.0f} мм — "
                 "коробка не оторвётся от ленты."
             )
-        if abs(p.z_place - g.h_hang) > 15.0:
+        if abs(p.y_place - g.h_hang) > 15.0:
             out.append(
-                f"z_place={p.z_place:.0f} мм отличается от расчётной высоты зависания "
+                f"y_place={p.y_place:.0f} мм отличается от расчётной высоты зависания "
                 f"{g.h_hang:.0f} мм: коробка либо не дойдёт до стола, либо вилка пережмёт."
             )
-        if p.z_insert - g.belt_z > g.box_height / 3.0 + 10.0:
+        if p.y_insert - g.belt_z > g.box_height / 3.0 + 10.0:
             out.append("Ввод выше одной трети коробки: штыри могут её заклинить ещё до подъёма.")
         return out
+
+
+def _migrate_axes(raw: dict) -> dict:
+    """Старые имена осей (Y — вдоль ленты, Z — вертикаль) → X/Y.
+
+    Нужно, чтобы уже сохранённые params.yaml с прежней схемой продолжали
+    открываться: X — поперёк конвейера, Y — вертикаль.
+    """
+    if not isinstance(raw, dict):
+        return raw
+    points = raw.get("points") or {}
+    # новая схема уже с x_/y_ — ничего не трогаем
+    if not ({"z_safe", "z_insert", "z_lift", "z_place", "z_release"} & set(points)):
+        return raw
+    pts_map = {
+        "y_home": "x_home", "y_pick": "x_pick", "y_drop": "x_drop",
+        "z_safe": "y_safe", "z_insert": "y_insert", "z_lift": "y_lift",
+        "z_place": "y_place", "z_release": "y_release",
+    }
+    travel_map = {"y_min": "x_min", "y_max": "x_max", "z_min": "y_min", "z_max": "y_max"}
+    speeds_map = {"y": "x", "z": "y", "z_slow": "y_slow"}
+
+    def remap(block, mapping):
+        if not isinstance(block, dict):
+            return block
+        tmp = {}
+        for k, v in block.items():
+            tmp[mapping.get(k, k)] = v
+        return tmp
+
+    out = dict(raw)
+    out["points"] = remap(out.get("points"), pts_map)
+    out["travel"] = remap(out.get("travel"), travel_map)
+    out["speeds"] = remap(out.get("speeds"), speeds_map)
+    return out
 
 
 class ParamsStore:
@@ -219,7 +254,7 @@ class ParamsStore:
 
     def load(self) -> Params:
         if self.path.exists():
-            raw = yaml.safe_load(self.path.read_text(encoding="utf-8")) or {}
+            raw = _migrate_axes(yaml.safe_load(self.path.read_text(encoding="utf-8")) or {})
             self._params = Params.model_validate(raw)
         else:
             self._params = Params()

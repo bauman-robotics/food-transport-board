@@ -52,7 +52,7 @@ class HardwareBackend(Backend):
         await self.io.close()
         await self.motion.close()
 
-    async def home(self, axes: str = "yz") -> None:
+    async def home(self, axes: str = "xy") -> None:
         await self.motion.home(axes)
 
     async def move(self, axis: str, target: float, speed: float) -> None:

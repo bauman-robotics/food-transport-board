@@ -45,13 +45,13 @@ class OkOut(BaseModel):
 
 
 class JogIn(BaseModel):
-    axis: Literal["y", "z"]
+    axis: Literal["x", "y"]
     delta: float = Field(..., description="Смещение, мм (может быть отрицательным)")
     speed: float | None = Field(None, gt=0.0)
 
 
 class MoveIn(BaseModel):
-    axis: Literal["y", "z"]
+    axis: Literal["x", "y"]
     target: float
     speed: float | None = Field(None, gt=0.0)
 

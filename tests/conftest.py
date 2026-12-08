@@ -17,7 +17,7 @@ def fast_params() -> Params:
             move_timeout=10.0,
             sensor_poll=0.005,
         ),
-        speeds=Speeds(y=150.0, z=100.0, z_slow=25.0, belt=200.0),
+        speeds=Speeds(x=150.0, y=100.0, y_slow=25.0, belt=200.0),
     )
 
 

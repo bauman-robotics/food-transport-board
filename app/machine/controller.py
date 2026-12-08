@@ -113,8 +113,8 @@ class Machine:
             "error": self.error,
             "homed": self.homed,
             "position": {
+                "x": round(float(pos.get("x", 0.0)), 2),
                 "y": round(float(pos.get("y", 0.0)), 2),
-                "z": round(float(pos.get("z", 0.0)), 2),
             },
             "sensors": sensors.as_dict(),
             "outputs": {"belt": self.belt_on, "actuator": self.actuator_pos},
@@ -135,14 +135,14 @@ class Machine:
             self.error = None
             self.message = "Хоуминг…"
             self.step = Step.PARK.value
-            self._log("info", "Хоуминг: Z вверх, затем Y")
+            self._log("info", "Хоуминг: Y вверх, затем X")
         try:
-            await self.backend.home("yz")
+            await self.backend.home("xy")
             p = self.store.get()
             await self.backend.actuator("retract")
             self.actuator_pos = "back"
-            await self.backend.move("z", p.points.z_safe, p.speeds.z)
-            await self.backend.move("y", p.points.y_pick, p.speeds.y)
+            await self.backend.move("y", p.points.y_safe, p.speeds.y)
+            await self.backend.move("x", p.points.x_pick, p.speeds.x)
             self.homed = True
             self.message = "Дома, в парке. Можно запускать цикл"
             self._log("info", "Хоуминг завершён")
@@ -262,10 +262,10 @@ class Machine:
         p = self.store.get()
         pos = self.backend.position()
         if on:
-            if pos["z"] < p.points.z_safe - 2.0:
+            if pos["y"] < p.points.y_safe - 2.0:
                 raise MachineError("вилка ниже безопасной высоты — лента заблокирована")
-            if abs(pos["y"] - p.points.y_pick) > 3.0:
-                raise MachineError("вилка не в парке по Y — лента заблокирована")
+            if abs(pos["x"] - p.points.x_pick) > 3.0:
+                raise MachineError("вилка не в парке по X — лента заблокирована")
             if self.actuator_pos not in ("back", "unknown"):
                 raise MachineError("линейник выдвинут — лента заблокирована")
         await self.backend.belt(on)
@@ -289,7 +289,7 @@ class Machine:
         if point not in p.points.model_fields:
             raise MachineError(f"неизвестная точка {point}")
         pos = self.backend.position()
-        value = pos["y"] if point.startswith("y_") else pos["z"]
+        value = pos["x"] if point.startswith("x_") else pos["y"]
         data = p.model_dump(mode="json")
         data["points"][point] = round(value, 2)
         new_p = Params.model_validate(data)
@@ -298,7 +298,7 @@ class Machine:
         return new_p
 
     def _require_manual(self, axis: str) -> None:
-        if axis not in ("y", "z"):
+        if axis not in ("x", "y"):
             raise MachineError(f"неизвестная ось {axis}")
         if self.state != MachineState.IDLE:
             raise MachineError("ручные перемещения доступны только в IDLE")
@@ -352,10 +352,10 @@ class Machine:
         p = self.store.get()
         await self._begin_step(Step.PARK)
         pos = self.backend.position()
-        if pos["z"] < p.points.z_safe - 0.5:
-            await self._move("z", p.points.z_safe, p.speeds.z)
-        if abs(pos["y"] - p.points.y_pick) > 0.5:
-            await self._move("y", p.points.y_pick, p.speeds.y)
+        if pos["y"] < p.points.y_safe - 0.5:
+            await self._move("y", p.points.y_safe, p.speeds.y)
+        if abs(pos["x"] - p.points.x_pick) > 0.5:
+            await self._move("x", p.points.x_pick, p.speeds.x)
         if self.actuator_pos != "back":
             await self.backend.actuator("retract")
             self.actuator_pos = "back"
@@ -397,9 +397,9 @@ class Machine:
     async def _approach(self) -> None:
         p = self.store.get()
         await self._begin_step(Step.APPROACH)
-        await self._move("z", p.points.z_safe, p.speeds.z)
-        await self._move("y", p.points.y_pick, p.speeds.y)
-        await self._move("z", p.points.z_insert, p.speeds.z)
+        await self._move("y", p.points.y_safe, p.speeds.y)
+        await self._move("x", p.points.x_pick, p.speeds.x)
+        await self._move("y", p.points.y_insert, p.speeds.y)
 
     async def _insert(self) -> None:
         p = self.store.get()
@@ -413,7 +413,7 @@ class Machine:
     async def _lift(self) -> None:
         p = self.store.get()
         await self._begin_step(Step.LIFT)
-        await self._move("z", p.points.z_lift, p.speeds.z_slow)
+        await self._move("y", p.points.y_lift, p.speeds.y_slow)
         await asyncio.sleep(p.timings.sensor_settle)
         sensors = self.backend.sensors()
         if sensors.s1:
@@ -424,14 +424,14 @@ class Machine:
     async def _transfer(self) -> None:
         p = self.store.get()
         await self._begin_step(Step.TRANSFER)
-        await self._move("z", p.points.z_safe, p.speeds.z)
-        await self._move("y", p.points.y_drop, p.speeds.y)
+        await self._move("y", p.points.y_safe, p.speeds.y)
+        await self._move("x", p.points.x_drop, p.speeds.x)
 
     async def _lower(self) -> None:
         p = self.store.get()
         await self._begin_step(Step.LOWER)
-        await self._move("z", p.points.z_place, p.speeds.z)
-        await self._move("z", p.points.z_release, p.speeds.z_slow)
+        await self._move("y", p.points.y_place, p.speeds.y)
+        await self._move("y", p.points.y_release, p.speeds.y_slow)
 
     async def _release(self) -> None:
         p = self.store.get()
@@ -445,8 +445,8 @@ class Machine:
     async def _return(self) -> None:
         p = self.store.get()
         await self._begin_step(Step.RETURN)
-        await self._move("z", p.points.z_safe, p.speeds.z)
-        await self._move("y", p.points.y_pick, p.speeds.y)
+        await self._move("y", p.points.y_safe, p.speeds.y)
+        await self._move("x", p.points.x_pick, p.speeds.x)
 
     # ------------------------------------------------------------------ helpers
 

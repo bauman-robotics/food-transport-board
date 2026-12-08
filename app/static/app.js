@@ -45,19 +45,19 @@ const P_FIELDS = [
   { g: "Геометрия коробки и вилки", path: "geometry.fork_gap", label: "Просвет вилки G", unit: "мм", step: 0.5 },
   { g: "Геометрия коробки и вилки", path: "geometry.rod_diameter", label: "Диаметр штыря", unit: "мм", step: 0.5 },
 
-  { g: "Точки захвата", path: "points.y_home", label: "Y парковки", unit: "мм", step: 1, teach: true },
-  { g: "Точки захвата", path: "points.y_pick", label: "Y захвата", unit: "мм", step: 1, teach: true },
-  { g: "Точки захвата", path: "points.y_drop", label: "Y выкладки", unit: "мм", step: 1, teach: true },
+  { g: "Точки захвата", path: "points.x_home", label: "X парковки", unit: "мм", step: 1, teach: true },
+  { g: "Точки захвата", path: "points.x_pick", label: "X захвата", unit: "мм", step: 1, teach: true },
+  { g: "Точки захвата", path: "points.x_drop", label: "X выкладки", unit: "мм", step: 1, teach: true },
 
-  { g: "Высоты", path: "points.z_safe", label: "Z безопасная", unit: "мм", step: 1, teach: true },
-  { g: "Высоты", path: "points.z_insert", label: "Z ввода", unit: "мм", step: 1, teach: true },
-  { g: "Высоты", path: "points.z_lift", label: "Z подъёма", unit: "мм", step: 1, teach: true },
-  { g: "Высоты", path: "points.z_place", label: "Z постановки", unit: "мм", step: 1, teach: true },
-  { g: "Высоты", path: "points.z_release", label: "Z освобождения", unit: "мм", step: 1, teach: true },
+  { g: "Высоты", path: "points.y_safe", label: "Y безопасная", unit: "мм", step: 1, teach: true },
+  { g: "Высоты", path: "points.y_insert", label: "Y ввода", unit: "мм", step: 1, teach: true },
+  { g: "Высоты", path: "points.y_lift", label: "Y подъёма", unit: "мм", step: 1, teach: true },
+  { g: "Высоты", path: "points.y_place", label: "Y постановки", unit: "мм", step: 1, teach: true },
+  { g: "Высоты", path: "points.y_release", label: "Y освобождения", unit: "мм", step: 1, teach: true },
 
+  { g: "Скорости, мм/с", path: "speeds.x", label: "X перемещение", unit: "мм/с", step: 5 },
   { g: "Скорости, мм/с", path: "speeds.y", label: "Y перемещение", unit: "мм/с", step: 5 },
-  { g: "Скорости, мм/с", path: "speeds.z", label: "Z перемещение", unit: "мм/с", step: 5 },
-  { g: "Скорости, мм/с", path: "speeds.z_slow", label: "Z медленно (ввод/подъём)", unit: "мм/с", step: 1 },
+  { g: "Скорости, мм/с", path: "speeds.y_slow", label: "Y медленно (ввод/подъём)", unit: "мм/с", step: 1 },
   { g: "Скорости, мм/с", path: "speeds.belt", label: "Лента (стенд)", unit: "мм/с", step: 10 },
 
   { g: "Тайминги, с", path: "timings.belt_timeout", label: "Ожидание коробки", unit: "с", step: 1 },
@@ -65,10 +65,10 @@ const P_FIELDS = [
   { g: "Тайминги, с", path: "timings.actuator_timeout", label: "Таймаут линейника", unit: "с", step: 0.5 },
   { g: "Тайминги, с", path: "timings.sensor_poll", label: "Опрос датчиков", unit: "с", step: 0.01 },
 
+  { g: "Пределы осей", path: "travel.x_min", label: "X минимум", unit: "мм", step: 1 },
+  { g: "Пределы осей", path: "travel.x_max", label: "X максимум", unit: "мм", step: 1 },
   { g: "Пределы осей", path: "travel.y_min", label: "Y минимум", unit: "мм", step: 1 },
   { g: "Пределы осей", path: "travel.y_max", label: "Y максимум", unit: "мм", step: 1 },
-  { g: "Пределы осей", path: "travel.z_min", label: "Z минимум", unit: "мм", step: 1 },
-  { g: "Пределы осей", path: "travel.z_max", label: "Z максимум", unit: "мм", step: 1 },
 ];
 
 /* ------------------------------------------------------------------ api */
@@ -331,8 +331,8 @@ function renderScene() {
   const p = paramsData && paramsData.params;
   const g = p ? p.geometry : { fork_gap: 124, box_base: 108, box_top: 132, box_height: 120 };
   const sim = st.sim;
-  const fy = sim && sim.fork ? sim.fork.y : st.position.y;
-  const fz = sim && sim.fork ? sim.fork.z : st.position.z;
+  const fy = sim && sim.fork ? sim.fork.x : st.position.x;
+  const fz = sim && sim.fork ? sim.fork.y : st.position.y;
   const gap = g.fork_gap;
   const half = gap / 2;
 
@@ -456,8 +456,8 @@ function renderStatus() {
   mode.className = "badge " + (state.is_sim ? "" : "hw");
 
   $("#counter").textContent = `готово ${state.counters.boxes_done} · ошибок ${state.counters.errors}`;
+  $("#pos-x").textContent = Number(state.position.x).toFixed(1);
   $("#pos-y").textContent = Number(state.position.y).toFixed(1);
-  $("#pos-z").textContent = Number(state.position.z).toFixed(1);
   const act = { front: "вперёд", back: "назад", unknown: "—" }[state.outputs.actuator] || "—";
   $("#pos-act").textContent = act;
 
