@@ -286,21 +286,10 @@ def _start_endstop_poller() -> None:
 # --- режим «движение до датчика» -------------------------------------------
 _drive = {"actuator": 0, "conveyor": 0}  # 1 = вперёд, -1 = назад, 0 = стоп
 
-# Прерывание перемещения без M112: движения идут кусками по ~150 мс,
-# между кусками проверяется флаг. Так «Стоп» не требует перезапуска прошивки.
-_motion_cancel = threading.Event()
+# Прерывания перемещения нет: Klipper не умеет отменять уже поставленный ход,
+# единственный способ — M112 (и перезапуск прошивки). Кусочное движение
+# пробовали — давало остановки каретки, от него отказались (см. docs/Changelog).
 _moving = threading.Event()
-_move_log: list[tuple[float, float, float]] = []   # (t, размер куска, мс запроса)
-
-
-def _motion_mode() -> str:
-    """single — один G1 (гладко), chunked — кусками (можно прервать)."""
-    try:
-        data = yaml.safe_load(JOG_YAML.read_text()) or {}
-    except (OSError, yaml.YAMLError):
-        return "single"
-    mode = str((data or {}).get("motion_mode", "single")).strip().lower()
-    return mode if mode in ("single", "chunked") else "single"
 
 
 def _run_move(deltas, speed_mms: float) -> dict:
@@ -319,65 +308,25 @@ def _run_move(deltas, speed_mms: float) -> dict:
             "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
         }
 
-    if _motion_mode() == "single":
-        # один G1: Klipper ведёт ход без остановок
-        speed = max(speed_mms, 0.05)
-        words = []
-        for ax, delta in deltas:
-            idx = AXIS_INDEX[ax.lower()]
-            words.append(f"{ax}{pos[idx] + delta:.3f}")
-        script = "G90\nG1 " + " ".join(words) + f" F{speed * 60.0:.0f}"
-        try:
-            send_gcode(script, 120.0)
-        except HTTPException as exc:
-            raise _friendly_gcode_error(exc)
-        pos2 = current_position()
-        return {
-            "result": "ok", "cancelled": False,
-            "moved": round(total, 2), "total": round(total, 2),
-            "mode": "single",
-            "position": {"x": pos2[0], "y": pos2[1], "z": pos2[2]},
-        }
-
+    # один G1: Klipper ведёт ход без остановок
     speed = max(speed_mms, 0.05)
-    chunk_len = max(0.2, min(5.0, speed * 0.1))
-    chunk_time = chunk_len / speed
-    window = 4.0                      # сколько кусков держим впереди (≈0.4 с)
-    _motion_cancel.clear()
+    words = []
+    for ax, delta in deltas:
+        idx = AXIS_INDEX[ax.lower()]
+        words.append(f"{ax}{pos[idx] + delta:.3f}")
+    script = "G90\nG1 " + " ".join(words) + f" F{speed * 60.0:.0f}"
     _moving.set()
-    moved = 0.0
-    sent = 0.0
-    cancelled = False
-    started = time.monotonic()
     try:
-        while moved < total - 1e-9:
-            if _motion_cancel.is_set():
-                cancelled = True
-                break
-            consumed = (time.monotonic() - started) / chunk_time
-            if sent - consumed >= window:
-                time.sleep(chunk_time * 0.05)
-                continue
-            part = min(chunk_len, total - moved)
-            k = part / total
-            body = " ".join(f"{ax}{d * k:.4f}" for ax, d in deltas)
-            t_send = time.monotonic()
-            send_gcode(f"G91\nG1 {body} F{speed * 60.0:.0f}\nG90", 30.0)
-            _move_log.append((round(t_send - started, 3), round(part, 3),
-                              round((time.monotonic() - t_send) * 1000, 1)))
-            del _move_log[:-200]
-            moved += part
-            sent += 1
+        send_gcode(script, 120.0)
+    except HTTPException as exc:
+        raise _friendly_gcode_error(exc)
     finally:
         _moving.clear()
-    pos = current_position()
+    pos2 = current_position()
     return {
-        "result": "ok",
-        "cancelled": cancelled,
-        "moved": round(moved, 2),
-        "total": round(total, 2),
-        "mode": "chunked",
-        "position": {"x": pos[0], "y": pos[1], "z": pos[2]},
+        "result": "ok", "cancelled": False,
+        "moved": round(total, 2), "total": round(total, 2),
+        "position": {"x": pos2[0], "y": pos2[1], "z": pos2[2]},
     }
 
 
@@ -1024,7 +973,6 @@ def status() -> dict:
                 "resume": _load_edge_resume(),
             },
             "drive": dict(_drive),
-            "motion_mode": _motion_mode(),
             "build": BUILD,
         }
         _status_cache["data"] = payload
@@ -1242,19 +1190,6 @@ def jog(req: JogRequest) -> dict:
         return _run_move([(axis, req.distance)], max(0.1, req.speed))
     except HTTPException as exc:
         raise _friendly_gcode_error(exc)
-
-
-@app.get("/api/motion/log")
-def motion_log() -> dict:
-    """Тайминги отправки кусков последнего движения — для диагностики рывков."""
-    return {"chunks": _move_log[-60:]}
-
-
-@app.post("/api/motion/stop")
-def motion_stop() -> dict:
-    """Прервать текущее перемещение X/Y без M112 и перезапуска прошивки."""
-    _motion_cancel.set()
-    return {"result": "ok", "cancelled": True}
 
 
 @app.post("/api/actuator")
