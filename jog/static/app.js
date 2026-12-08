@@ -180,6 +180,8 @@ function render(s) {
   mark("convBack", drive.conveyor === -1);
   mark("holdOn", s.hold === true);
   mark("holdOff", s.hold === false);
+  const homedStr = String(s.homed || "");
+  mark("enable", homedStr.includes("x") && homedStr.includes("y"));
 
   const edge = s.edge || {};
   if ($("convEdge")) {
