@@ -83,7 +83,8 @@ function setBusy(b) {
   const offline = state.last ? state.last.state === "offline" : false;
   $("stop").disabled = offline;
   // прерывать можно только пока движение идёт
-  $("stopMove").disabled = offline || !b;
+  const chunkedNow = (state.last && state.last.motion_mode) === "chunked";
+  $("stopMove").disabled = offline || !b || !chunkedNow;
 }
 
 function render(s) {
@@ -149,7 +150,8 @@ function render(s) {
   $("moveX").disabled = !ready || state.busy || !hold;
   $("moveY").disabled = !ready || state.busy || !hold;
   $("moveXY").disabled = !ready || state.busy || !hold;
-  $("stopMove").disabled = !state.busy;
+  const chunked = (state.last && state.last.motion_mode) === "chunked";
+  $("stopMove").disabled = !state.busy || !chunked;
   $("actForward").disabled = !ready || state.busy;
   $("actBack").disabled = !ready || state.busy;
   $("actStop").disabled = !ready || state.busy;
