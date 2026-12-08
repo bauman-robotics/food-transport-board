@@ -158,6 +158,31 @@ printf '  %-10s %s  %s\n' "supervisor" "$SUP" "$(sup_state)"
 printf '  %-10s %s  %s\n' "HMI" "$HMI" "$(hmi_state)"
 
 echo
+echo "${B}Копии пульта и задержка Moonraker:${OFF}"
+pult_list=$(pgrep -af "uvicorn jog\.app:app" 2>/dev/null | grep -v grep || true)
+pult_n=$(printf '%s\n' "${pult_list:-}" | grep -c . || true)
+if [ "${pult_n:-0}" -gt 0 ]; then
+  printf '%s\n' "$pult_list" | sed 's/^/  /'
+fi
+if [ "${pult_n:-0}" -gt 1 ]; then
+  echo "  ${ERR}!${OFF} копий пульта: $pult_n — лишние опрашивают Moonraker и тормозят Klipper"
+  echo "    ${DIM}оставь одну (8081), тестовые запускай с JOG_NO_POLL=1 и гаси после${OFF}"
+else
+  echo "  ${OK}✓${OFF} копия пульта одна (или ни одной)"
+fi
+lat_ms=$(
+  t0=$(date +%s%N 2>/dev/null || echo 0)
+  curl -s -o /dev/null --max-time 3 "$MOON/printer/info" 2>/dev/null || true
+  t1=$(date +%s%N 2>/dev/null || echo 0)
+  [ "$t0" = 0 ] && echo "?" || echo $(( (t1 - t0) / 1000000 ))
+)
+if [ "${lat_ms:-0}" != "?" ] && [ "${lat_ms:-0}" -gt 200 ] 2>/dev/null; then
+  echo "  ${ERR}!${OFF} Moonraker отвечает ${lat_ms} мс — движение будет рывками (норма < 50 мс)"
+else
+  echo "  ${OK}✓${OFF} Moonraker отвечает ${lat_ms} мс"
+fi
+
+echo
 note_port() {
   local name="$1" url="$2"
   [ -n "${RUNNING[$name]:-}" ] && return 0

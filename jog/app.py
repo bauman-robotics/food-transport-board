@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import shutil
 import threading
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -182,8 +184,81 @@ def _endstop_poller() -> None:
         time.sleep(1.0)
 
 
+def _own_port() -> int | None:
+    """Порт, на котором запущен uvicorn (--port N), иначе None."""
+    argv = sys.argv
+    for i, arg in enumerate(argv):
+        if arg == "--port" and i + 1 < len(argv):
+            try:
+                return int(argv[i + 1])
+            except ValueError:
+                return None
+        if arg.startswith("--port="):
+            try:
+                return int(arg.split("=", 1)[1])
+            except ValueError:
+                return None
+    return None
+
+
+def _other_pults() -> list[int]:
+    """PID других процессов пульта (кроме текущего)."""
+    me = os.getpid()
+    found: list[int] = []
+    proc = Path("/proc")
+    if not proc.exists():
+        return found
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        if pid == me:
+            continue
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        cmd = raw.replace(b"\x00", b" ").decode("utf-8", "ignore")
+        if "uvicorn" in cmd and "jog.app:app" in cmd:
+            found.append(pid)
+    return found
+
+
+POLL_ENABLED = True
+
+
 @app.on_event("startup")
 def _start_endstop_poller() -> None:
+    """Фоновые опросы Moonraker — только у единственного пульта.
+
+    Вторая копия (тестовая, отладка) не должна дёргать Klipper: иначе каждая
+    gcode-команда начинает ждать очереди и движение идёт рывками.
+    Отключается через JOG_NO_POLL=1 или автоматически, если нашлась другая копия
+    (разрешить опрос можно JOG_ALLOW_MULTI=1).
+    """
+    global POLL_ENABLED
+    # копия на «нештатном» порту (тесты, отладка) не должна опрашивать Klipper
+    port = _own_port()
+    if port and port != 8081 and os.environ.get("JOG_ALLOW_MULTI") != "1":
+        POLL_ENABLED = False
+        print(
+            f"[jog] копия на порту {port} — опрос Moonraker отключён "
+            "(штатный пульт: 8081, разрешить: JOG_ALLOW_MULTI=1)"
+        )
+        return
+    if os.environ.get("JOG_NO_POLL") == "1":
+        POLL_ENABLED = False
+        print("[jog] опрос Moonraker отключён: JOG_NO_POLL=1")
+        return
+    others = [] if os.environ.get("JOG_ALLOW_MULTI") == "1" else _other_pults()
+    if others:
+        POLL_ENABLED = False
+        print(
+            f"[jog] ВНИМАНИЕ: уже работает другой пульт (pid {others}) — "
+            "опрос Moonraker в этой копии отключён, чтобы не тормозить Klipper. "
+            "Для тестов запускай с JOG_NO_POLL=1"
+        )
+        return
     threading.Thread(target=_endstop_poller, daemon=True).start()
     threading.Thread(target=_edge_watch, daemon=True).start()
 
