@@ -120,14 +120,7 @@
     <div class="actions-note">остановит klippy/Moonraker/пульт и поднимет заново; 5–15 с</div>
   </section>
 
-  <section class="card endstop-card">
-    <div class="row">
-      <span class="label">Концевики</span>
-      <span class="cfg-path">обновляются автоматически</span>
-    </div>
-    <div id="esList" class="es-list"></div>
-    <div id="esZList" class="es-z-list"></div>
-  </section>
+  
 
   </div>
   <div class="col">
@@ -200,6 +193,14 @@
     <button id="logCopy" class="btn" data-tip="Скопировать лог в буфер обмена">Копировать</button>
   </div>
   <div id="log" class="log"></div>
+<section class="card endstop-card">
+    <div class="row">
+      <span class="label">Концевики</span>
+      <span class="cfg-path">обновляются автоматически</span>
+    </div>
+    <div id="esList" class="es-list"></div>
+    <div id="esZList" class="es-z-list"></div>
+  </section>
   </div>
   </div>
 
@@ -228,9 +229,7 @@
         <button id="scnRun" class="btn" data-tip="Выполнить сценарий с первой строки">Пуск</button>
         <button id="scnStop" class="btn red" data-tip="Прервать выполнение сценария">Стоп</button>
         <span class="label">Сохранить как</span>
-        <button id="scnSave1" class="btn" data-tip="Записать текущий список в сценарий 1">1</button>
-        <button id="scnSave2" class="btn" data-tip="Записать текущий список в сценарий 2">2</button>
-        <button id="scnSave3" class="btn" data-tip="Записать текущий список в сценарий 3">3</button>
+        <span id="scnSaveAs" class="scn-saveas"></span>
       </div>
       <div id="scnMsg" class="log">—</div>
     </section>
@@ -337,12 +336,7 @@
       </div>
       <div class="cfg-row">
         <span class="label">При открытии вкладки</span>
-        <select id="scnDefault" class="sel sel-small" data-tip="Какой сценарий подставлять при входе на вкладку «Сценарий»">
-          <option value="1">Сценарий 1</option>
-          <option value="2">Сценарий 2</option>
-          <option value="3">Сценарий 3</option>
-          <option value="">не загружать (как есть)</option>
-        </select>
+        <select id="scnDefault" class="sel sel-small" data-tip="Какой сценарий подставлять при входе на вкладку «Сценарий»"></select>
       </div>
       <div class="cfg-actions">
         <button id="scnDefaultSave" class="btn green" data-tip="Записать в config/scenarios/settings.yaml">Сохранить</button>

@@ -861,11 +861,11 @@ class ScenarioRequest(BaseModel):
 
 
 class ScenarioDefaultRequest(BaseModel):
-    default: str = Field("", pattern="^[123]?$")
+    default: str = Field("", pattern="^(10|[1-9])?$")
 
 
 class ScenarioSlotRequest(BaseModel):
-    slot: str = Field("1", pattern="^[123]$")
+    slot: str = Field("1", pattern="^(10|[1-9])$")
     title: str | None = None
     steps: list[ScenarioStep] | None = None
 
@@ -1756,7 +1756,7 @@ def _save_scenario_default(slot: str) -> None:
     )
 
 # Три готовых сценария: их можно загрузить, поправить и сохранить обратно.
-SCENARIO_SLOTS = ("1", "2", "3")
+SCENARIO_SLOTS = tuple(str(i) for i in range(1, 11))
 
 
 def _seed_scenarios() -> dict:

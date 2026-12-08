@@ -1,16 +1,32 @@
 steps:
-- cmd: edge_conveyor
+- cmd: home_xy
   value: null
   value2: null
   dir: null
-  flag: 'on'
+  flag: null
   mode: null
   ms: null
   text: null
-- cmd: conveyor_move
-  value: null
+- cmd: speed_x
+  value: 10
   value2: null
-  dir: forward
+  dir: null
+  flag: null
+  mode: null
+  ms: null
+  text: null
+- cmd: speed_y
+  value: 5
+  value2: null
+  dir: null
+  flag: null
+  mode: null
+  ms: null
+  text: null
+- cmd: move_x
+  value: 30
+  value2: null
+  dir: null
   flag: null
   mode: null
   ms: null
@@ -21,21 +37,45 @@ steps:
   dir: null
   flag: null
   mode: null
-  ms: 5000
+  ms: 500
   text: null
-- cmd: conveyor_stop
-  value: null
+- cmd: move_x
+  value: 45
   value2: null
   dir: null
   flag: null
   mode: null
   ms: null
   text: null
-- cmd: edge_conveyor
+- cmd: pause
   value: null
   value2: null
   dir: null
-  flag: 'off'
+  flag: null
+  mode: null
+  ms: 500
+  text: null
+- cmd: move_y
+  value: 10
+  value2: null
+  dir: null
+  flag: null
+  mode: null
+  ms: null
+  text: null
+- cmd: pause
+  value: null
+  value2: null
+  dir: null
+  flag: null
+  mode: null
+  ms: 500
+  text: null
+- cmd: move_x
+  value: 30
+  value2: null
+  dir: null
+  flag: null
   mode: null
   ms: null
   text: null

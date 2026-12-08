@@ -751,7 +751,7 @@ async function setHold(enabled) {
 
 const scenarioState = {
   steps: [], commands: {}, loaded: false, library: {},
-  defaultSlot: "", appliedDefault: false,
+  slots: [], defaultSlot: "", appliedDefault: false,
 };
 
 function scnDecimals(cmd) {
@@ -966,11 +966,13 @@ async function loadScenario() {
     scenarioState.commands = d.commands || {};
     scenarioState.steps = d.steps || [];
     scenarioState.library = d.library || {};
+    scenarioState.slots = (d.slots || Object.keys(scenarioState.library)).map(String);
     scenarioState.defaultSlot = d.default || "";
     scenarioState.loaded = true;
     if ($("scnLibPath") && d.library_path) $("scnLibPath").textContent = d.library_path;
     renderScenarioSlots();
     renderScenario();
+    renderScenarioTools();
     if ($("scnDefault")) $("scnDefault").value = scenarioState.defaultSlot || "";
     if (!scenarioState.appliedDefault && scenarioState.defaultSlot) {
       scenarioState.appliedDefault = true;
@@ -984,18 +986,53 @@ async function loadScenario() {
   }
 }
 
+function renderScenarioTools() {
+  const box = $("scnSaveAs");
+  if (box) {
+    box.replaceChildren();
+    scenarioState.slots.forEach((slot) => {
+      const btn = document.createElement("button");
+      btn.className = "btn scenario-mini";
+      btn.textContent = slot;
+      btn.title = `Записать текущий список в сценарий ${slot}`;
+      btn.addEventListener("click", () => saveScenarioAs(slot));
+      box.appendChild(btn);
+    });
+  }
+  const sel = $("scnDefault");
+  if (sel) {
+    const cur = sel.value;
+    sel.replaceChildren();
+    scenarioState.slots.forEach((slot) => {
+      const info = scenarioState.library[slot];
+      const o = document.createElement("option");
+      o.value = slot;
+      o.textContent = info ? `Сценарий ${slot}: ${info.title}` : `Сценарий ${slot}`;
+      sel.appendChild(o);
+    });
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "не загружать (как есть)";
+    sel.appendChild(none);
+    sel.value = cur && (cur === "" || scenarioState.slots.includes(cur)) ? cur : scenarioState.defaultSlot || "";
+  }
+}
+
 function renderScenarioSlots() {
   const sel = $("scnSlot");
   if (!sel) return;
   const current = sel.value || "1";
   sel.replaceChildren();
-  Object.entries(scenarioState.library).forEach(([slot, info]) => {
+  scenarioState.slots.forEach((slot) => {
+    const info = scenarioState.library[slot];
     const o = document.createElement("option");
     o.value = slot;
-    o.textContent = `Сценарий ${slot}: ${info.title} (${info.steps} шагов)`;
+    o.textContent = info
+      ? `Сценарий ${slot}: ${info.title} (${info.steps} шагов)`
+      : `Сценарий ${slot}: пусто`;
     sel.appendChild(o);
   });
-  if (scenarioState.library[current]) sel.value = current;
+  if (scenarioState.slots.includes(current)) sel.value = current;
 }
 
 async function saveScenarioDefault() {
@@ -1449,9 +1486,6 @@ function bind() {
     $("scnStop").addEventListener("click", stopScenario);
     $("scnLoad").addEventListener("click", loadScenarioSlot);
     if ($("scnCopyPath")) $("scnCopyPath").addEventListener("click", copyScenarioPath);
-    $("scnSave1").addEventListener("click", () => saveScenarioAs("1"));
-    $("scnSave2").addEventListener("click", () => saveScenarioAs("2"));
-    $("scnSave3").addEventListener("click", () => saveScenarioAs("3"));
   }
   $("enable").addEventListener("click", enableMotion);
   $("homeX").addEventListener("click", () => homeAxis("x"));
