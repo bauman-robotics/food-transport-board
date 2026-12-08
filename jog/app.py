@@ -1739,6 +1739,10 @@ SCENARIO_CMDS: dict[str, dict] = {
     "actuator_move": {"label": "Захват: вперёд/назад", "params": ["dir"]},
     "conveyor_move": {"label": "Конвейер: вперёд/назад", "params": ["dir"]},
     "pause": {"label": "Пауза", "params": ["ms"]},
+    "cycle": {
+        "label": "Цикл (повторов, 0 — бесконечно)",
+        "params": ["value"],
+    },
 }
 
 _scenario = {"state": "idle", "index": 0, "total": 0, "message": "", "error": ""}
@@ -1842,21 +1846,49 @@ def _scenario_step(step: dict) -> str:
 
 
 def _scenario_worker(steps: list[dict]) -> None:
+    """Выполнить сценарий. Шаг «цикл» задаёт число повторов всего сценария
+    (0 — бесконечно)."""
     global _scenario
-    _scenario.update(state="running", index=0, total=len(steps), message="", error="")
+    rounds = None
+    body = []
+    for step in steps:
+        if step["cmd"] == "cycle":
+            count = int(_num(step.get("value"), 0))
+            rounds = None if count <= 0 else count
+        else:
+            body.append(step)
+    _scenario.update(
+        state="running", index=0, total=len(body), message="", error="",
+        round=0, rounds=rounds or 0,
+    )
     try:
-        for i, step in enumerate(steps, start=1):
+        if not body:
+            _scenario.update(state="idle", message="в сценарии только «цикл» — нечего выполнять")
+            return
+        round_no = 0
+        while True:
+            round_no += 1
+            _scenario["round"] = round_no
+            for i, step in enumerate(body, start=1):
+                if _scenario_stop.is_set():
+                    break
+                _scenario["index"] = i
+                desc = _scenario_step(step)
+                suffix = "∞" if rounds is None else str(rounds)
+                _scenario["message"] = f"круг {round_no}/{suffix}, шаг {i}/{len(body)}: {desc}"
             if _scenario_stop.is_set():
                 break
-            _scenario["index"] = i
-            desc = _scenario_step(step)
-            _scenario["message"] = f"{i}/{len(steps)}: {desc}"
+            if rounds is not None and round_no >= rounds:
+                break
         if _scenario_stop.is_set():
             _scenario.update(state="idle", message="остановлен")
         else:
-            _scenario.update(state="idle", message="сценарий выполнен")
+            _scenario.update(state="idle", message=f"сценарий выполнен: кругов {round_no}")
     except HTTPException as exc:
-        _scenario.update(state="error", error=str(exc.detail), message=str(exc.detail))
+        if _scenario_stop.is_set():
+            _scenario.update(state="idle", message="остановлен")
+        else:
+            _scenario.update(state="error", error=str(exc.detail), message=str(exc.detail))
     except Exception as exc:  # noqa: BLE001
         _scenario.update(state="error", error=str(exc), message=str(exc))
     finally:

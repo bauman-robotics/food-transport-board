@@ -219,6 +219,13 @@ function render(s) {
     $("convEnOff").hidden = vnhConv;
   }
 
+  const scn = s.scenario || {};
+  if ($("scnMsg") && scn.state === "running") {
+    setMsg("scnMsg", scn.message || "выполняется…", true);
+  } else if ($("scnMsg") && scn.state === "error") {
+    setMsg("scnMsg", "Ошибка сценария: " + (scn.error || scn.message), false);
+  }
+
   if (state.restartPending) {
     state.restartPending = false;
     log("Стек перезапущен — пульт на связи, можно работать.");
@@ -757,6 +764,7 @@ function applyStepDefaults(step) {
     if (step.value2 == null) step.value2 = Number(state.last?.position?.y ?? 0);
   }
   if (cmd === "pause" && step.ms == null) step.ms = 1000;
+  if (cmd === "cycle" && step.value == null) step.value = 1;
   if (cmd === "edge_conveyor" || cmd === "edge_actuator") step.flag = step.flag || "on";
   if (cmd === "resume_conveyor" || cmd === "resume_actuator") step.mode = step.mode || "auto";
   if (cmd === "actuator_move" || cmd === "conveyor_move") step.dir = step.dir || "forward";
@@ -805,7 +813,13 @@ function renderScenarioRow(row, step, idx) {
   const fields = info.params || [];
 
   if (fields.includes("value")) {
-    const input = numberInput(step.value, scnDecimals(step.cmd), "мм");
+    const isCycle = step.cmd === "cycle";
+    const input = numberInput(
+      step.value,
+      isCycle ? 1 : scnDecimals(step.cmd),
+      isCycle ? "раз, 0 — ∞" : "мм",
+    );
+    if (isCycle) input.min = "0";
     input.addEventListener("input", () => { step.value = Number(input.value); });
     params.appendChild(input);
   }
