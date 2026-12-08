@@ -92,6 +92,27 @@ if [ -n "$SERIAL" ] && [ ! -e "$SERIAL" ]; then
   serial в config/printer.cfg (лучше by-id, а не /dev/ttyACM0)."
 fi
 
+# Пробное открытие порта: Errno 5 (плата отваливается по USB) ловится сразу,
+# иначе klippy упадёт с невнятной ошибкой через 40 секунд ожидания MCU.
+if [ -n "$SERIAL" ] && [ -e "$SERIAL" ] && [ -x "$ROOT/.venv/bin/python" ]; then
+  if ! "$ROOT/.venv/bin/python" - "$SERIAL" >/dev/null 2>&1 <<'PYPORT'
+import sys
+import serial
+
+port = serial.Serial(sys.argv[1], 115200, timeout=1)
+port.close()
+PYPORT
+  then
+    echo "  !   порт не открывается ($SERIAL)"
+    echo "      это USB-проблема (Errno 5), а не права:"
+    echo "        ./scripts/7_usb_diag.sh                      # диагностика"
+    echo "        ./scripts/7_usb_diag.sh --fix                # brltty/ModemManager"
+    echo "        ./scripts/8_usb_power.sh --apply             # автоприостановка USB"
+    echo "        ./scripts/9_grub_autosuspend.sh --apply      # флаг ядра (нужна перезагрузка)"
+    echo "      подробности: docs/USB_serial.md"
+  fi
+fi
+
 # --- 1. klippy --------------------------------------------------------------
 ARMED=1
 echo "→ klippy"
