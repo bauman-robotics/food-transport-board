@@ -1,0 +1,15 @@
+title: 'Захват: движение до датчика'
+steps:
+- cmd: edge_actuator
+  flag: 'on'
+- cmd: actuator_move
+  dir: forward
+- cmd: pause
+  ms: 3000
+- cmd: actuator_move
+  dir: back
+- cmd: actuator_stop
+- cmd: edge_actuator
+  flag: 'off'
+- cmd: cycle
+  value: 1

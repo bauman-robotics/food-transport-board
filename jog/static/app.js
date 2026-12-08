@@ -988,7 +988,7 @@ function renderScenarioSlots() {
 }
 
 async function copyScenarioPath() {
-  const path = ($("scnLibPath") && $("scnLibPath").textContent) || "config/scenarios.yaml";
+  const path = ($("scnLibPath") && $("scnLibPath").textContent) || "config/scenarios";
   try {
     await navigator.clipboard.writeText(path);
     setMsg("scnMsg", "Путь скопирован: " + path, true);

@@ -51,3 +51,6 @@ _autosave-*
 #auto_saved_files#
 fp-info-cache
 *.kicad_sch-bak
+
+# миграции старых конфигов
+config/*.migrated

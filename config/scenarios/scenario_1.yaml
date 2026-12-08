@@ -1,0 +1,23 @@
+title: 'Оси: проверка хода X и Y'
+steps:
+- cmd: home_xy
+- cmd: speed_x
+  value: 10
+- cmd: speed_y
+  value: 5
+- cmd: move_x
+  value: 30
+- cmd: pause
+  ms: 500
+- cmd: move_x
+  value: 45
+- cmd: pause
+  ms: 500
+- cmd: move_y
+  value: 10
+- cmd: pause
+  ms: 500
+- cmd: move_x
+  value: 30
+- cmd: cycle
+  value: 1

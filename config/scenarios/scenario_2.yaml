@@ -1,0 +1,13 @@
+title: 'Конвейер: движение до датчика'
+steps:
+- cmd: edge_conveyor
+  flag: 'on'
+- cmd: conveyor_move
+  dir: forward
+- cmd: pause
+  ms: 5000
+- cmd: conveyor_stop
+- cmd: edge_conveyor
+  flag: 'off'
+- cmd: cycle
+  value: 1

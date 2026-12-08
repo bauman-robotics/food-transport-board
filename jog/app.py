@@ -1728,8 +1728,9 @@ def apply_actuators() -> dict:
 # Нумерованный список команд цикла. Хранится в config/scenario.yaml,
 # выполняется в отдельном потоке; шаги можно прервать кнопкой «Стоп».
 
-SCENARIO_YAML = PROJECT / "config" / "scenario.yaml"
-SCENARIOS_YAML = PROJECT / "config" / "scenarios.yaml"
+SCENARIO_DIR = PROJECT / "config" / "scenarios"
+SCENARIO_YAML = SCENARIO_DIR / "current.yaml"      # рабочая копия для «Пуск»
+SCENARIOS_YAML = SCENARIO_DIR                       # папка со сценариями
 
 # Три готовых сценария: их можно загрузить, поправить и сохранить обратно.
 SCENARIO_SLOTS = ("1", "2", "3")
@@ -1779,26 +1780,87 @@ def _seed_scenarios() -> dict:
     }
 
 
+def _slot_file(slot: str) -> Path:
+    return SCENARIO_DIR / f"scenario_{slot}.yaml"
+
+
+def _migrate_scenarios() -> None:
+    """Перенести старые файлы (config/scenario.yaml, config/scenarios.yaml)."""
+    SCENARIO_DIR.mkdir(parents=True, exist_ok=True)
+    old_dir = PROJECT / "config"
+    legacy_lib = old_dir / "scenarios.yaml"
+    legacy_one = old_dir / "scenario.yaml"
+    if legacy_lib.exists():
+        try:
+            raw = yaml.safe_load(legacy_lib.read_text()) or {}
+            blocks = raw.get("scenarios") if isinstance(raw, dict) else None
+            if isinstance(blocks, dict) and blocks:
+                _save_scenarios(blocks)
+            legacy_lib.rename(legacy_lib.with_suffix(".yaml.migrated"))
+        except (OSError, yaml.YAMLError):
+            pass
+    if legacy_one.exists():
+        try:
+            if not SCENARIO_YAML.exists():
+                SCENARIO_YAML.write_text(legacy_one.read_text(), encoding="utf-8")
+            legacy_one.rename(legacy_one.with_suffix(".yaml.migrated"))
+        except OSError:
+            pass
+
+
 def _load_scenarios() -> dict:
-    try:
-        raw = yaml.safe_load(SCENARIOS_YAML.read_text()) or {}
-    except (OSError, yaml.YAMLError):
-        raw = {}
-    data = raw.get("scenarios") if isinstance(raw, dict) else None
-    if not isinstance(data, dict) or not data:
+    """Сценарии лежат отдельными файлами в config/scenarios/."""
+    SCENARIO_DIR.mkdir(parents=True, exist_ok=True)
+    data: dict = {}
+    for slot in SCENARIO_SLOTS:
+        path = _slot_file(slot)
+        try:
+            raw = yaml.safe_load(path.read_text()) or {}
+        except (OSError, yaml.YAMLError):
+            raw = {}
+        if not isinstance(raw, dict) or not raw.get("steps"):
+            continue
+        data[slot] = {
+            "title": raw.get("title", f"Сценарий {slot}"),
+            "steps": raw.get("steps") or [],
+            "file": str(path),
+        }
+    if not data:
+        _migrate_scenarios()
+        for slot in SCENARIO_SLOTS:
+            path = _slot_file(slot)
+            try:
+                raw = yaml.safe_load(path.read_text()) or {}
+            except (OSError, yaml.YAMLError):
+                raw = {}
+            if isinstance(raw, dict) and raw.get("steps"):
+                data[slot] = {
+                    "title": raw.get("title", f"Сценарий {slot}"),
+                    "steps": raw.get("steps") or [],
+                    "file": str(path),
+                }
+    if not data:
         data = _seed_scenarios()
         _save_scenarios(data)
     return data
 
 
 def _save_scenarios(data: dict) -> None:
-    SCENARIOS_YAML.parent.mkdir(parents=True, exist_ok=True)
-    tmp = SCENARIOS_YAML.with_suffix(".yaml.tmp")
-    tmp.write_text(
-        yaml.safe_dump({"scenarios": data}, allow_unicode=True, sort_keys=False),
-        encoding="utf-8",
-    )
-    tmp.replace(SCENARIOS_YAML)
+    SCENARIO_DIR.mkdir(parents=True, exist_ok=True)
+    for slot, item in data.items():
+        if slot not in SCENARIO_SLOTS:
+            continue
+        path = _slot_file(slot)
+        tmp = path.with_suffix(".yaml.tmp")
+        tmp.write_text(
+            yaml.safe_dump(
+                {"title": item.get("title", f"Сценарий {slot}"),
+                 "steps": item.get("steps", [])},
+                allow_unicode=True, sort_keys=False,
+            ),
+            encoding="utf-8",
+        )
+        tmp.replace(path)
 
 SCENARIO_CMDS: dict[str, dict] = {
     "home_x": {"label": "Домой X", "params": [], "group": "Домой"},
@@ -1997,10 +2059,11 @@ def get_scenario() -> dict:
         "path": str(SCENARIO_YAML),
         "library": {
             slot: {"title": item.get("title", f"Сценарий {slot}"),
-                   "steps": len(item.get("steps") or [])}
+                   "steps": len(item.get("steps") or []),
+                   "file": item.get("file", str(_slot_file(slot)))}
             for slot, item in _load_scenarios().items()
         },
-        "library_path": str(SCENARIOS_YAML),
+        "library_path": str(SCENARIO_DIR),
         "slots": list(SCENARIO_SLOTS),
     }
 
