@@ -1207,3 +1207,58 @@ body {
   color: #8a8784;
   font-weight: 400;
 }
+
+
+/* --- разметка не должна «прыгать» при нажатии кнопок --- */
+.btn {
+  white-space: nowrap;
+  transition: none;            /* без анимации цвета/размера */
+}
+
+/* резервируем место под полосу прокрутки, иначе её появление сдвигает колонку */
+#tab-pult .col,
+#tab-cfg,
+#tab-set,
+#tab-scenario,
+.log,
+.scenario-rows {
+  scrollbar-gutter: stable;
+}
+
+/* размеры карточек не зависят от длины чисел */
+.pos-block,
+.pos-value,
+.pos-limit { white-space: nowrap; }
+
+#tab-pult .col > .card,
+.pos-hold-row > .card { flex-shrink: 0; }
+
+
+/* --- карточка координат не «растёт» от длины чисел --- */
+.pos-values {
+  flex-wrap: nowrap;
+  gap: 12px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.pos-block {
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.pos-value { font-variant-numeric: tabular-nums; }
+
+.pos-extra {
+  flex-wrap: nowrap;
+  gap: 10px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* на узких экранах пределы не показываем здесь — они есть в секции движения */
+@media (max-width: 1440px), (max-height: 900px) {
+  .pos-hold-row .pos-limit { display: none; }
+}
