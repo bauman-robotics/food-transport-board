@@ -1024,6 +1024,26 @@ def actuator(req: ActuatorRequest) -> dict:
     speed = float(req.speed)
     prefix = "conveyor" if req.device == "conveyor" else "z"
     device = "conveyor" if req.device == "conveyor" else "linear"
+
+    # В режиме «до датчика» нельзя пускать ленту, если датчик уже сработал:
+    # press_gcode срабатывает только по фронту, и старт «сквозь» датчик
+    # увёл бы коробку за край.
+    if device == "conveyor" and req.action == "forward" and speed > 0.0 and _edge["enabled"]:
+        try:
+            st = moon(
+                "/printer/objects/query?gcode_macro%20z_minus=state", timeout=3.0
+            )["result"]["status"]
+            sensor_on = bool(st.get("gcode_macro z_minus", {}).get("state"))
+        except (HTTPException, KeyError, TypeError):
+            sensor_on = False
+        _edge["sensor"] = sensor_on
+        if sensor_on:
+            _edge["blocked"] = True
+            raise HTTPException(
+                409,
+                "Датчик конвеера уже сработал — лента не пущена. "
+                "Освободи датчик или выключи «До датчика».",
+            )
     driver = _load_actuators()[device]
     is_stop = req.action == "stop" or speed <= 0.0
     scripts: list[str] = []
