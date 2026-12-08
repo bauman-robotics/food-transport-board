@@ -1880,7 +1880,7 @@ def _save_scenarios(data: dict) -> None:
         tmp.write_text(
             yaml.safe_dump(
                 {"title": item.get("title", f"Сценарий {slot}"),
-                 "steps": item.get("steps", [])},
+                 "steps": _clean_steps(item.get("steps", []))},
                 allow_unicode=True, sort_keys=False,
             ),
             encoding="utf-8",
@@ -1983,11 +1983,21 @@ def _load_scenario() -> list[dict]:
     return out
 
 
+def _clean_steps(steps: list[dict]) -> list[dict]:
+    """Убрать пустые параметры — YAML читаемее."""
+    out = []
+    for st in steps:
+        item = {k: v for k, v in st.items() if v is not None and v != ""}
+        if "cmd" in item:
+            out.append(item)
+    return out
+
+
 def _save_scenario(steps: list[dict]) -> None:
     SCENARIO_YAML.parent.mkdir(parents=True, exist_ok=True)
     tmp = SCENARIO_YAML.with_suffix(".yaml.tmp")
     tmp.write_text(
-        yaml.safe_dump({"steps": steps}, allow_unicode=True, sort_keys=False),
+        yaml.safe_dump({"steps": _clean_steps(steps)}, allow_unicode=True, sort_keys=False),
         encoding="utf-8",
     )
     tmp.replace(SCENARIO_YAML)

@@ -1,7 +1,7 @@
 title: 'Демо: полный цикл — X, Y, захват, конвейер'
 steps:
 - cmd: home_xy
-  note: 'в ноль по X и Y'
+  note: в ноль по X и Y
 - cmd: speed_x
   value: 20
 - cmd: speed_y
@@ -16,11 +16,11 @@ steps:
   flag: 'on'
 - cmd: conveyor_move
   dir: forward
-  note: 'подаём коробку'
+  note: подаём коробку
 - cmd: wait_sensor
   device: conveyor
   ms: 30000
-  note: 'ждём коробку у края'
+  note: ждём коробку у края
 - cmd: conveyor_stop
 - cmd: move_x
   value: 20
@@ -38,15 +38,15 @@ steps:
 - cmd: actuator_stop
 - cmd: move_y
   value: 16
-  note: 'подъём — коробка повисает'
+  note: подъём — коробка повисает
 - cmd: pause
   ms: 500
 - cmd: move_x
   value: 55
-  note: 'перенос к столу'
+  note: перенос к столу
 - cmd: move_y
   value: 2
-  note: 'опускаем на стол'
+  note: опускаем на стол
 - cmd: pause
   ms: 500
 - cmd: actuator_move
@@ -54,10 +54,10 @@ steps:
 - cmd: pause
   ms: 3000
 - cmd: actuator_stop
-- cmd: move_y
-  value: 18
 - cmd: move_x
   value: 0
+- cmd: move_y
+  value: 18
 - cmd: move_y
   value: 0
 - cmd: edge_conveyor

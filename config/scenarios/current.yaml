@@ -1,311 +1,67 @@
 steps:
 - cmd: home_xy
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
   note: в ноль по X и Y
 - cmd: speed_x
   value: 20
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: speed_y
   value: 10
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: speed_conveyor
   value: 15
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: speed_actuator
   value: 15
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: resume_conveyor
-  value: null
-  value2: null
-  dir: null
-  flag: null
   mode: manual
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: edge_conveyor
-  value: null
-  value2: null
-  dir: null
   flag: 'on'
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: conveyor_move
-  value: null
-  value2: null
   dir: forward
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
   note: подаём коробку
 - cmd: wait_sensor
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
   device: conveyor
   ms: 30000
-  text: null
   note: ждём коробку у края
 - cmd: conveyor_stop
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: move_x
   value: 20
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: move_y
   value: 5
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: resume_actuator
-  value: null
-  value2: null
-  dir: null
-  flag: null
   mode: manual
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: edge_actuator
-  value: null
-  value2: null
-  dir: null
   flag: 'on'
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: actuator_move
-  value: null
-  value2: null
   dir: forward
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: wait_sensor
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
   device: actuator
   ms: 30000
-  text: null
-  note: null
 - cmd: actuator_stop
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: move_y
   value: 16
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
   note: подъём — коробка повисает
 - cmd: pause
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
   ms: 500
-  text: null
-  note: null
 - cmd: move_x
   value: 55
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
   note: перенос к столу
 - cmd: move_y
   value: 2
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
   note: опускаем на стол
 - cmd: pause
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
   ms: 500
-  text: null
-  note: null
 - cmd: actuator_move
-  value: null
-  value2: null
   dir: back
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: pause
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
   ms: 3000
-  text: null
-  note: null
 - cmd: actuator_stop
-  value: null
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
-- cmd: move_y
-  value: 18
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: move_x
   value: 0
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
+- cmd: move_y
+  value: 18
 - cmd: move_y
   value: 0
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: edge_conveyor
-  value: null
-  value2: null
-  dir: null
   flag: 'off'
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: edge_actuator
-  value: null
-  value2: null
-  dir: null
   flag: 'off'
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
 - cmd: cycle
   value: 1
-  value2: null
-  dir: null
-  flag: null
-  mode: null
-  device: null
-  ms: null
-  text: null
-  note: null
