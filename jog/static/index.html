@@ -26,7 +26,8 @@
 <main>
   <div id="tab-pult">
   <div class="col">
-  <section class="card pos-card">
+  <div class="pos-hold-row">
+<section class="card pos-card">
     <div class="pos-values">
       <div class="pos-block">
         <span class="axis-name">X</span>
@@ -46,6 +47,18 @@
       <span class="homed">homed <b id="homed">—</b></span>
     </div>
   </section>
+<section class="card hold-card">
+    <div class="hold-head">
+      <span class="label">Удержание</span>
+      <span id="holdBadge" class="badge">—</span>
+    </div>
+    <div class="hold-actions">
+      <button id="holdOn" class="btn" data-tip="Подать ток в обмотки: SET_STEPPER_ENABLE x/y/z">Взять ток</button>
+      <button id="holdOff" class="btn" data-tip="Снять ток: M18. Свист пропадёт, моторы свободны">Снять ток (M18)</button>
+    </div>
+    <div class="hold-note">M18 снимает ток со всех моторов.</div>
+  </section>
+</div>
 
   <section class="card">
     <div class="row">
@@ -123,17 +136,7 @@
 
   </div>
   <div class="col">
-  <section class="card hold-card">
-    <div class="hold-head">
-      <span class="label">Удержание</span>
-      <span id="holdBadge" class="badge">—</span>
-    </div>
-    <div class="hold-actions">
-      <button id="holdOn" class="btn" data-tip="Подать ток в обмотки: SET_STEPPER_ENABLE x/y/z">Взять ток</button>
-      <button id="holdOff" class="btn" data-tip="Снять ток: M18. Свист пропадёт, моторы свободны">Снять ток (M18)</button>
-    </div>
-    <div class="hold-note">M18 снимает ток со всех моторов.</div>
-  </section>
+  
 
   <section class="card actuator-card">
     <div class="hold-head">
