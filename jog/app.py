@@ -203,7 +203,8 @@ def _move_chunks(plan, feed: float) -> dict:
     дельты пропорционально оставшемуся пути и шлёт относительный G1.
     """
     total = math.hypot(*(abs(d) for _, d in plan)) or 0.0
-    chunk = max(0.2, min(5.0, abs(feed) / 60.0 * 0.15))
+    speed_mms = abs(feed) / 60.0
+    chunk = max(0.2, min(5.0, speed_mms * 0.15))
     done = 0.0
     cancelled = False
     for axis, delta in plan:
@@ -214,8 +215,20 @@ def _move_chunks(plan, feed: float) -> dict:
                 cancelled = True
                 break
             step = min(chunk, remaining)
+            t0 = time.monotonic()
             send_gcode(f"G91\nG1 {axis}{sign * step:.3f} F{abs(feed):.0f}\nG90", 30.0)
+            sent = time.monotonic() - t0
             remaining -= step
+            # Держим очередь не глубже ~1 куска: следующий уходит чуть раньше
+            # конца текущего (Klipper сшивает их без остановки), но всё
+            # остальное время — пауза, чтобы «Прервать» успевало.
+            chunk_time = step / max(speed_mms, 0.05)
+            # шлём следующий кусок в середине текущего: очередь держится на
+            # 1–2 хода вперёд, Klipper не успевает затормозить — движение
+            # непрерывное, а «Прервать» срабатывает за ~1–2 куска
+            pause = chunk_time * 0.5 - sent
+            if pause > 0:
+                time.sleep(pause)
             done += step
         if cancelled:
             break
@@ -767,9 +780,11 @@ class JogRequest(BaseModel):
 
 
 class EnableRequest(BaseModel):
-    x: float = 100.0
-    y: float = 100.0
-    z: float = 100.0
+    # None → середина рабочего хода (см. /api/enable): 100/100 уводило каретку
+    # в механический упор, если реальный ход меньше конфигурационного
+    x: float | None = None
+    y: float | None = None
+    z: float | None = None
 
 
 class GcodeRequest(BaseModel):
@@ -1264,11 +1279,18 @@ def move_xy(req: MoveXYRequest) -> dict:
             if _motion_cancel.is_set():
                 cancelled = True
                 break
-            k = min(chunk, total - moved) / total
+            part = min(chunk, total - moved)
+            k = part / total
+            t0 = time.monotonic()
             send_gcode(
                 f"G91\nG1 X{req.dx * k:.3f} Y{req.dy * k:.3f} F{feed:.0f}\nG90", 30.0
             )
-            moved += chunk if total - moved > chunk else total - moved
+            sent = time.monotonic() - t0
+            moved += part
+            chunk_time = part / max(req.speed, 0.05)
+            pause = chunk_time * 0.5 - sent
+            if pause > 0:
+                time.sleep(pause)
         pos = current_position()
         return {
             "result": "ok",
@@ -1283,9 +1305,15 @@ def move_xy(req: MoveXYRequest) -> dict:
 
 @app.post("/api/enable")
 def enable(req: EnableRequest) -> dict:
+    limits = _axis_limits()
+    x_max = float((limits.get("x") or {}).get("max") or 68.0)
+    y_max = float((limits.get("y") or {}).get("max") or 19.0)
+    x = req.x if req.x is not None else round(x_max / 2.0, 2)
+    y = req.y if req.y is not None else round(y_max / 2.0, 2)
+    z = req.z if req.z is not None else 100.0
     script = (
-        f"SET_KINEMATIC_POSITION X={req.x:.3f} "
-        f"Y={req.y:.3f} Z={req.z:.3f}"
+        f"SET_KINEMATIC_POSITION X={x:.3f} "
+        f"Y={y:.3f} Z={z:.3f}"
     )
     send_gcode(script, 10.0)
     return {"result": "ok", "script": script}
